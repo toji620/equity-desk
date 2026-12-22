@@ -9,7 +9,7 @@ import pytest
 
 from equity_desk.models import Filing, IncomeStatement, Symbol, is_sec_url
 from equity_desk.providers.base import ProviderError
-from equity_desk.providers.sec import SecFilingsProvider
+from equity_desk.providers.sec import SecFilingsProvider, restore_periods
 from tests.conftest import Clock
 
 URL = "https://www.sec.gov/Archives/edgar/data/1/000000000026000001/synthetic.htm"
@@ -213,3 +213,104 @@ def test_openbb_itself_accepts_our_query_and_returns_these_fields(
     assert filing.filing_id == "0000000000-26-000001"
     assert filing.report_date == dt.date(2025, 12, 31)
     assert filing.url and filing.url.endswith("/000000000026000001/synthetic.htm")
+
+
+def test_one_line_with_different_tags_stays_one_line(
+    clock: Clock, tmp_path: Path
+) -> None:
+    rows = [
+        figure(1, "Net sales", 2025, 500, tag="a"),
+        figure(1, "Net sales", 2024, 400, tag="b"),
+        figure(2, "Restructuring", 2025, 9, tag="c"),
+        figure(2, "Restructuring", 2024, None, tag="d", unit=None),
+    ]
+    lines = income(clock, tmp_path, rows).rows
+    assert [(line.label, line.values) for line in lines] == [
+        ("Net sales", [500, 400]),
+        ("Restructuring", [9, None]),
+    ]
+
+
+def fact(start: str, value: str = "500", **changes: Any) -> dict[str, Any]:
+    row = {"context_ref": "c-1", "start": start, "end": "2025-09-27", "value": value}
+    return row | changes
+
+
+def lost_period() -> SimpleNamespace:
+    """A 52-week year as OpenBB returns it, with a start it guessed."""
+    return figure(
+        1,
+        "Net sales",
+        2025,
+        500,
+        tag="t",
+        context_ref=None,
+        period_beginning="2025-09-01",
+        period_ending="2025-09-27 -- 12 Months Ended",
+    )
+
+
+@pytest.mark.parametrize(
+    ("facts", "start"),
+    [
+        ([fact("2024-09-29")], "2024-09-29"),
+        ([fact("2024-09-22")], "2024-09-22"),  # 53 weeks
+        ([fact("2024-09-29", "-500")], "2024-09-29"),
+        ([fact("2024-09-29"), fact("2025-06-29")], "2024-09-29"),
+        ([fact("2024-09-29"), fact("2024-09-28")], None),  # two candidates
+        ([fact("2024-09-29", "501")], None),
+        ([fact("2025-06-29")], None),  # a quarter
+        ([fact("2024-09-29", end="2025-09-26")], None),
+        ([fact("2024-09-29", dimensions={"segment": "x"})], None),
+        ([], None),
+    ],
+)
+def test_a_lost_period_comes_only_from_one_matching_fact(
+    facts: list[dict[str, Any]], start: str | None
+) -> None:
+    row = lost_period()
+    restore_periods([row], {"t": {"context": facts}})
+    assert (row.period_beginning if row.context_ref else None) == start
+
+
+def test_a_52_week_year_loads_through_openbb(
+    clock: Clock, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    financials = pytest.importorskip(
+        "openbb_sec.models.sec_financials", reason="needs live extra"
+    )
+    pandas = pytest.importorskip("pandas")
+    statements = financials.FinancialStatements
+    assert "_instance" in statements.__private_attributes__
+
+    class Parsed:
+        _instance = {"t": {"context": [fact("2024-09-29")]}}
+
+        def get_statement(self, _: str) -> tuple[Any, None]:
+            return pandas.DataFrame([vars(lost_period())]), None
+
+    monkeypatch.setattr(statements, "from_url", lambda *_: Parsed())
+    filing = ANNUAL.model_copy(update={"report_date": dt.date(2025, 9, 27)})
+    statement = SecFilingsProvider("Synthetic test", tmp_path, clock).get_income(
+        Symbol.AAPL, filing
+    )
+    assert statement.periods[0].start == dt.date(2024, 9, 29)
+    assert statement.rows[0].values == [500]
+
+
+def test_an_empty_openbb_answer_keeps_the_filings_already_found(
+    clock: Clock, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    filings = pytest.importorskip(
+        "openbb_sec.models.company_filings", reason="needs live extra"
+    )
+    errors = pytest.importorskip("openbb_core.provider.utils.errors")
+
+    async def reply(query: dict[str, Any], _: Any) -> list[Any]:
+        if "form_type" in query:
+            raise errors.EmptyDataError("none")
+        return [filing_row(3, "8-K", "2026-04-30")]
+
+    monkeypatch.setattr(filings.SecCompanyFilingsFetcher, "fetch_data", reply)
+    provider = SecFilingsProvider("Synthetic test", tmp_path, clock)
+    assert len(provider.get_filings(Symbol.AAPL).filings) == 1

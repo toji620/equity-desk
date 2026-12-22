@@ -30,7 +30,7 @@ packages = ["equity_desk", "tests"]
 
 [[tool.mypy.overrides]]
 # Optional, so CI checks types without it.
-module = "openbb_sec.*"
+module = ["openbb_core.*", "openbb_sec.*"]
 ignore_missing_imports = true
 follow_imports = "skip"
 

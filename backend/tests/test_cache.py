@@ -1,5 +1,6 @@
 """Saved prices: when they are reused, replaced, shared or kept after a failure."""
 
+import datetime as dt
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -40,6 +41,7 @@ def test_a_repeat_lookup_makes_no_request_even_after_a_restart(
 ) -> None:
     prices = FakePrices(make_series())
     first = research(db, prices, clock).prices(Symbol.AAPL)
+    assert not first.behind
     second = research(db, prices, clock).prices(Symbol.AAPL)
     assert prices.calls == 1
     assert second == first
@@ -64,7 +66,7 @@ def test_a_missing_latest_session_is_checked_again_after_15_minutes(
 ) -> None:
     prices = FakePrices(make_series(day=29))
     desk = research(db, prices, clock)
-    desk.prices(Symbol.AAPL)
+    assert desk.prices(Symbol.AAPL).behind
     clock.advance(minutes=14)
     desk.prices(Symbol.AAPL)
     assert prices.calls == 1
@@ -79,12 +81,15 @@ def test_a_refresh_replaces_the_whole_window(
     prices = FakePrices(make_series((200.0, 210.0)))
     desk = research(db, prices, clock)
     desk.prices(Symbol.AAPL)
-    # After a two-for-one split every past close is halved.
-    prices.result = make_series((100.0, 105.0))
+    # After a two-for-one split every past close is halved. The window has also
+    # moved on, so the close from 29 June must go and not stay at its old price.
     clock.advance(days=1)
+    halved = make_series().bars[1].model_copy(update={"close": 105.0})
+    newer = halved.model_copy(update={"date": dt.date(2026, 7, 1), "close": 106.0})
+    prices.result = make_series().model_copy(update={"bars": [halved, newer]})
     desk.prices(Symbol.AAPL)
     saved = db.load_prices("synthetic", Symbol.AAPL)
-    assert saved and [bar.close for bar in saved.value.bars] == [100.0, 105.0]
+    assert saved and saved.value.bars == [halved, newer]
 
 
 def test_a_failure_keeps_the_last_good_prices_and_says_why(

@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 
 from equity_desk.config import Mode, Settings
 from equity_desk.main import create_app
+from equity_desk.providers.demo import DemoFilingsProvider, DemoPriceProvider
 from tests.conftest import LOCAL
 
 
@@ -46,12 +47,11 @@ def test_unknown_symbol_lists_the_supported_ones(client: TestClient) -> None:
     )
 
 
-def test_filings_cover_one_year_newest_first(client: TestClient) -> None:
+def test_filings_cover_18_months_newest_first(client: TestClient) -> None:
     body = client.get("/api/v1/AAPL/filings").json()
     dates = [filing["filing_date"] for filing in body["filings"]]
-    assert body["searched_from"] == "2025-06-30"
+    assert body["searched_from"] == "2024-12-27"
     assert dates == sorted(dates, reverse=True)
-    assert min(dates) >= "2025-06-30"
     assert dates.count("2026-04-30") == 2
 
 
@@ -81,3 +81,12 @@ def test_demo_and_live_use_different_files(tmp_path: Path) -> None:
 def test_other_hostnames_are_refused(demo: Settings) -> None:
     client = TestClient(create_app(demo), base_url="http://example.com")
     assert client.get("/api/v1/health").status_code == 400
+
+
+def test_live_prices_behind_the_latest_session_are_stale(tmp_path: Path) -> None:
+    # The demo series ends on a fixed past date, so it stands in for a source
+    # that has stopped updating.
+    live = Settings(mode=Mode.LIVE, data_dir=tmp_path)
+    app = create_app(live, (DemoPriceProvider(), DemoFilingsProvider()))
+    body = TestClient(app, base_url=LOCAL).get("/api/v1/AAPL/bars").json()
+    assert (body["status"], body["problem"]) == ("stale", None)

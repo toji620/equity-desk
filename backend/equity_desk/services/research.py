@@ -2,7 +2,7 @@
 
 import datetime as dt
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from equity_desk.db import Database
 from equity_desk.models import (
@@ -53,7 +53,8 @@ class Research:
         self._income: SingleFlight[IncomeStatement] = SingleFlight()
 
     def prices(self, symbol: Symbol) -> Lookup[PriceSeries]:
-        return self._prices.get(symbol)
+        lookup = self._prices.get(symbol)
+        return replace(lookup, behind=self._is_behind(lookup.value))
 
     def filings(self, symbol: Symbol) -> Lookup[FilingsSnapshot]:
         return self._filings.get(symbol)
@@ -88,9 +89,12 @@ class Research:
                 "invalid_data", "The price source returned older data than we have."
             )
         now = self._now()
-        up_to_date = series.as_of >= latest_released_session(now)
         # If the newest session is not there yet, look again soon. A demo series
         # is always old, and checking it costs nothing.
         self._db.save_prices(
-            series, next_release(now) if up_to_date else now + LATE_RELEASE_RETRY
+            series,
+            now + LATE_RELEASE_RETRY if self._is_behind(series) else next_release(now),
         )
+
+    def _is_behind(self, series: PriceSeries) -> bool:
+        return series.as_of < latest_released_session(self._now())

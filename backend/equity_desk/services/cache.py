@@ -48,6 +48,8 @@ class Lookup[T]:
     value: T
     # Set when the value is old because refreshing it failed.
     problem: ProviderError | None = None
+    # True when the source answered but newer data should exist by now.
+    behind: bool = False
 
 
 class CachedSource[T]:

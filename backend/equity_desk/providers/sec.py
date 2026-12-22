@@ -9,6 +9,7 @@ import datetime as dt
 import os
 from collections.abc import Callable
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from pydantic import ValidationError
@@ -129,18 +130,29 @@ class SecFilingsProvider:
             raise ProviderError("unavailable", "The SEC request failed.") from error
 
     def _openbb_filings(self, query: dict[str, Any]) -> list[Any]:
+        from openbb_core.provider.utils.errors import EmptyDataError
         from openbb_sec.models.company_filings import SecCompanyFilingsFetcher
 
         self._identify()
-        return list(asyncio.run(SecCompanyFilingsFetcher.fetch_data(query, {})))
+        try:
+            return list(asyncio.run(SecCompanyFilingsFetcher.fetch_data(query, {})))
+        except EmptyDataError:
+            return []
 
     def _openbb_statement(self, query: dict[str, Any]) -> list[Any]:
         from openbb_sec.models.sec_as_filed_statements import (
             SecAsFiledStatementsFetcher,
         )
+        from openbb_sec.models.sec_financials import FinancialStatements
 
         self._identify()
-        return list(asyncio.run(SecAsFiledStatementsFetcher.fetch_data(query, {})))
+        found = asyncio.run(SecAsFiledStatementsFetcher.fetch_data(query, {}))
+        rows = [SimpleNamespace(**row.model_dump()) for row in found]
+        # The same parsed filing, from OpenBB's memory. This attribute is
+        # private, so a test checks that it still exists.
+        facts = FinancialStatements.from_url(query["url"])._instance
+        restore_periods(rows, facts)
+        return rows
 
     def _identify(self) -> None:
         """Replace the invented name and email that OpenBB sends to the SEC."""
@@ -158,6 +170,40 @@ def _filing(row: Any) -> Filing:
         report_date=row.report_date,
         url=row.report_url,
     )
+
+
+def restore_periods(rows: list[Any], facts: dict[str, Any]) -> None:
+    """Give figures the period the filing states where OpenBB lost it.
+
+    OpenBB counts calendar months touched, so it sees 29 September 2024 to
+    27 September 2025 as 13 months, not 12, and drops the link to the filing.
+    That affects every company whose year is 52 or 53 weeks. A period is used
+    only if exactly one annual fact has the same tag, end date and size.
+    """
+    for row in rows:
+        if row.value is None or row.context_ref or not row.period_ending:
+            continue
+        end = str(row.period_ending).split(" -- ")[0]
+        matches = {
+            fact["start"]: fact["context_ref"]
+            for fact in facts.get(row.tag, {}).get("context", [])
+            if fact.get("end") == end
+            and fact.get("start")
+            and fact.get("context_ref")
+            and not fact.get("dimensions")
+            and _is_annual((_date(fact["start"]), _date(end)))
+            and _same_size(fact.get("value"), row.value)
+        }
+        if len(matches) == 1:
+            [(row.period_beginning, row.context_ref)] = matches.items()
+
+
+def _same_size(fact: Any, shown: Any) -> bool:
+    """Ignore the sign, which a statement can flip for presentation."""
+    try:
+        return abs(float(fact)) == abs(float(shown))
+    except (TypeError, ValueError):
+        return False
 
 
 def _statement(rows: list[Any]) -> tuple[list[Period], list[IncomeRow]]:
@@ -178,11 +224,13 @@ def _statement(rows: list[Any]) -> tuple[list[Period], list[IncomeRow]]:
     if not annual:
         raise ValueError("no annual period")
 
-    lines: dict[tuple[Any, ...], IncomeRow] = {}
+    # OpenBB can give one line different tags in different years, so the position
+    # in the statement is what identifies it.
+    lines: dict[int, IncomeRow] = {}
     for row in rows:
-        if not row.label:
-            raise ValueError("a line has no label")
-        key = (row.order, row.tag, row.label)
+        if not row.label or row.order is None:
+            raise ValueError("a line has no label or position")
+        key = row.order
         if row.value is None:
             lines.setdefault(key, IncomeRow(label=row.label, unit=None, values=[]))
             continue
@@ -204,7 +252,11 @@ def _statement(rows: list[Any]) -> tuple[list[Period], list[IncomeRow]]:
 def _period(row: Any) -> tuple[dt.date, dt.date]:
     # Period ends can look like "2025-09-27 -- 12 Months Ended".
     end = str(row.period_ending).split(" -- ")[0]
-    return dt.date.fromisoformat(row.period_beginning), dt.date.fromisoformat(end)
+    return _date(row.period_beginning), _date(end)
+
+
+def _date(text: str) -> dt.date:
+    return dt.date.fromisoformat(text)
 
 
 def _is_annual(period: tuple[dt.date, dt.date]) -> bool:
