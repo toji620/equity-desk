@@ -1,0 +1,65 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  request,
+  type BarsResponse,
+  type FilingsResponse,
+  type HealthResponse,
+  type IncomeResponse,
+  type SupportedSymbol,
+  type WatchlistResponse,
+} from "./client";
+
+// The symbol is part of every key, so each company has its own saved result and
+// a late answer cannot appear under another name.
+
+export function useBars(symbol: SupportedSymbol) {
+  return useQuery({
+    queryKey: ["bars", symbol],
+    queryFn: async ({ client }) => {
+      const bars = await request<BarsResponse>(`/${symbol}/bars`);
+      // The watchlist shows saved prices, and one has just been saved.
+      void client.invalidateQueries({ queryKey: ["watchlist"] });
+      return bars;
+    },
+  });
+}
+
+export function useFilings(symbol: SupportedSymbol) {
+  return useQuery({
+    queryKey: ["filings", symbol],
+    queryFn: () => request<FilingsResponse>(`/${symbol}/filings`),
+  });
+}
+
+export function useIncome(symbol: SupportedSymbol) {
+  return useQuery({
+    queryKey: ["income", symbol],
+    queryFn: () => request<IncomeResponse>(`/${symbol}/income`),
+  });
+}
+
+export function useWatchlist() {
+  return useQuery({
+    queryKey: ["watchlist"],
+    queryFn: () => request<WatchlistResponse>("/watchlist"),
+  });
+}
+
+export function useWatchlistChange() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ symbol, saved }: { symbol: SupportedSymbol; saved: boolean }) =>
+      request<WatchlistResponse>(
+        `/watchlist/${symbol}`,
+        saved ? "PUT" : "DELETE",
+      ),
+    onSuccess: (list) => client.setQueryData(["watchlist"], list),
+  });
+}
+
+export function useHealth() {
+  return useQuery({
+    queryKey: ["health"],
+    queryFn: () => request<HealthResponse>("/health"),
+  });
+}

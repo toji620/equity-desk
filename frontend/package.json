@@ -11,17 +11,22 @@
     "build": "tsc && vite build",
     "typecheck": "tsc",
     "lint": "eslint . --max-warnings 0",
-    "test": "vitest run"
+    "test": "vitest run",
+    "e2e": "playwright test journey",
+    "speed": "playwright test speed --reporter=list"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.9",
+    "lightweight-charts": "^5.4.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.1",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.15",
+    "@types/node": "^22.20.8",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",

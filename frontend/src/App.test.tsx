@@ -1,30 +1,106 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
-import { StrictMode } from "react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { StrictMode } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { Problem } from "./api/client";
 import { createQueryClient } from "./api/queryClient";
 import { App } from "./App";
 
-const fetchMock = vi.fn<(url: string) => Promise<Response>>();
+// jsdom has no canvas. The browser tests in e2e/ cover the real chart.
+vi.mock("./components/Chart", () => ({
+  Chart: ({ label }: { label: string }) => <div role="img" aria-label={label} />,
+}));
 
-function barsResponse(symbol: string, close: number) {
-  return Response.json({
+type Reply = () => Response | Promise<Response>;
+let replies: Record<string, Reply>;
+let requests: string[];
+
+const stamp = {
+  source: "demo",
+  fetched_at: "2026-07-01T01:00:00Z",
+  status: "demo",
+  problem: null as Problem | null,
+};
+
+// All figures are synthetic.
+const barsBody = (symbol: string, last: number, changes = {}) => ({
+  ...stamp,
+  symbol,
+  currency: "USD",
+  basis: "split_adjusted",
+  as_of: "2026-06-30",
+  bars: [
+    { date: "2025-06-27", close: 100 },
+    { date: "2025-06-30", close: 105 },
+    { date: "2026-03-30", close: 200 },
+    { date: "2026-04-30", close: 205 },
+    { date: "2026-06-30", close: last },
+  ],
+  ...changes,
+});
+
+const filing = (id: string, form: string, date: string, url: string | null) => ({
+  filing_id: id,
+  form,
+  filing_date: date,
+  report_date: null,
+  url,
+});
+
+const filingsBody = (symbol: string) => ({
+  ...stamp,
+  symbol,
+  searched_from: "2025-06-30",
+  searched_to: "2026-06-30",
+  filings: [
+    filing("s", "8-K", "2026-06-13", null),
+    filing("b", "8-K", "2026-04-30", "https://www.sec.gov/b"),
+    filing("a", "10-Q", "2026-04-30", "https://sec.gov.evil.test/a"),
+  ],
+});
+
+const watchlistBody = {
+  items: ["AAPL", "MSFT", "NVDA", "AMD", "GOOGL"].map((symbol) => ({
     symbol,
-    currency: "USD",
-    source: "demo",
-    basis: "split_adjusted",
-    status: "demo",
-    as_of: "2026-06-30",
-    fetched_at: "2026-07-01T01:00:00Z",
-    bars: [
-      { date: "2026-06-29", close: 1 },
-      { date: "2026-06-30", close },
-    ],
-  });
-}
+    saved_price: null,
+  })),
+};
 
-function renderApp() {
+const json =
+  (body: unknown, status = 200): Reply =>
+  () =>
+    Response.json(body, { status });
+
+beforeEach(() => {
+  window.history.replaceState(null, "", "/");
+  requests = [];
+  replies = {
+    "/health": json({ status: "ok", mode: "demo" }),
+    "/watchlist": json(watchlistBody),
+    "/AAPL/bars": json(barsBody("AAPL", 210)),
+    "/MSFT/bars": json(barsBody("MSFT", 440)),
+    "/AAPL/filings": json(filingsBody("AAPL")),
+    "/MSFT/filings": json(filingsBody("MSFT")),
+  };
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    const path = url.replace("/api/v1", "");
+    const method = init?.method ?? "GET";
+    requests.push(method === "GET" ? path : `${method} ${path}`);
+    const reply = replies[path];
+    if (!reply) throw new Error(`Unexpected request: ${path}`);
+    return reply();
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+function open(url = "/") {
+  window.history.replaceState(null, "", url);
   render(
     <StrictMode>
       <QueryClientProvider client={createQueryClient()}>
@@ -34,100 +110,220 @@ function renderApp() {
   );
 }
 
-beforeEach(() => {
-  vi.stubGlobal("fetch", fetchMock);
-});
+const command = (text: string) =>
+  userEvent.type(screen.getByLabelText("Command"), `${text}{Enter}`);
 
-afterEach(() => {
+const pause = () => act(() => new Promise((done) => setTimeout(done, 20)));
+
+const address = () => window.location.pathname + window.location.search;
+
+test("a command and the matching clicks open the same view", async () => {
+  open();
+  await command(" msft gp ");
+  await screen.findByText("440.00 USD");
+  const typed = address();
+  expect(typed).toBe("/s/MSFT/price?range=1y");
+
   cleanup();
-  fetchMock.mockReset();
-  vi.unstubAllGlobals();
+  open("/s/AAPL/price?range=1y");
+  await userEvent.click(await screen.findByRole("button", { name: /^MSFT/ }));
+  await userEvent.click(screen.getByRole("button", { name: "1Y" }));
+  expect(address()).toBe(typed);
 });
 
-test("shows closes newest first with their source, date and unit", async () => {
-  fetchMock.mockResolvedValue(barsResponse("AAPL", 1210));
-  renderApp();
-
-  expect(await screen.findByText("Invented demo prices.")).toBeTruthy();
-  expect(screen.getByText(/Latest session 2026-06-30/)).toBeTruthy();
-  expect(screen.getByText("Source: demo")).toBeTruthy();
-  const rows = screen.getAllByRole("row").map((row) => row.textContent);
-  expect(rows).toEqual([
-    "SessionClose (USD)",
-    "2026-06-301,210.00",
-    "2026-06-291.00",
+test("a range changes the figures without another price request", async () => {
+  open();
+  await command("AAPL GP 3M");
+  expect(
+    await screen.findByText(
+      "+$10.00 (+5.00%) from 2026-03-30 to 2026-06-30",
+    ),
+  ).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: "1Y" }));
+  expect(
+    screen.getByText("+$105.00 (+100.00%) from 2025-06-30 to 2026-06-30"),
+  ).toBeTruthy();
+  expect(requests.filter((path) => path.endsWith("/bars"))).toEqual([
+    "/AAPL/bars",
   ]);
 });
 
-test("opening the app requests only the selected symbol, once", async () => {
-  fetchMock.mockResolvedValue(barsResponse("AAPL", 210));
-  renderApp();
-
-  await screen.findByText("210.00");
-  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
-    "/api/v1/AAPL/bars",
-  ]);
+test("prices show their source, date, unit and that they are invented", async () => {
+  open();
+  const line = await screen.findByText(/Daily closes in USD/);
+  expect(line.textContent).toContain("Invented for the demo.");
+  expect(line.textContent).toContain("Latest session 2026-06-30");
+  expect(line.textContent).toContain("Source: demo data");
 });
 
-test("a late AAPL response never appears under MSFT", async () => {
+test("a bad command keeps the screen and lists the choices", async () => {
+  open("/s/MSFT/price?range=3m");
+  await screen.findByText("440.00 USD");
+  await command("TSLA GP");
+  expect(screen.getByText(/AAPL, MSFT, NVDA, AMD, GOOGL/)).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "MSFT" })).toBeTruthy();
+  expect(address()).toBe("/s/MSFT/price?range=3m");
+});
+
+test("changing company keeps the range, and Back returns", async () => {
+  open("/s/AAPL/price?range=3m");
+  await userEvent.click(await screen.findByRole("button", { name: /^MSFT/ }));
+  expect(address()).toBe("/s/MSFT/price?range=3m");
+  window.history.back();
+  expect(await screen.findByRole("heading", { name: "AAPL" })).toBeTruthy();
+});
+
+test("a late AAPL answer never appears under MSFT", async () => {
   let finishAapl: (response: Response) => void = () => {};
-  fetchMock.mockImplementation((url) =>
-    url.includes("AAPL")
-      ? new Promise((resolve) => (finishAapl = resolve))
-      : Promise.resolve(barsResponse("MSFT", 440)),
-  );
-  renderApp();
-
-  await userEvent.click(screen.getByRole("button", { name: "MSFT" }));
-  await screen.findByText("440.00");
-  finishAapl(barsResponse("AAPL", 210));
-  await new Promise((resolve) => setTimeout(resolve, 20));
-
-  expect(screen.getByText("440.00")).toBeTruthy();
-  expect(screen.queryByText("210.00")).toBeNull();
+  replies["/AAPL/bars"] = () =>
+    new Promise((resolve) => (finishAapl = resolve));
+  open();
+  await userEvent.click(await screen.findByRole("button", { name: /^MSFT/ }));
+  await screen.findByText("440.00 USD");
+  finishAapl(Response.json(barsBody("AAPL", 210)));
+  await pause();
+  expect(screen.getByText("440.00 USD")).toBeTruthy();
+  expect(screen.queryByText("210.00 USD")).toBeNull();
 
   // It was saved for AAPL, so going back needs no new request.
-  await userEvent.click(screen.getByRole("button", { name: "AAPL" }));
-  await screen.findByText("210.00");
-  expect(fetchMock).toHaveBeenCalledTimes(2);
+  await userEvent.click(screen.getByRole("button", { name: /^AAPL/ }));
+  await screen.findByText("210.00 USD");
+  expect(requests.filter((path) => path === "/AAPL/bars")).toHaveLength(1);
 });
 
-test("a failed request shows an error that can be retried", async () => {
-  fetchMock.mockResolvedValueOnce(new Response(null, { status: 500 }));
-  renderApp();
+test("opening the app loads one company, not the whole watchlist", async () => {
+  open();
+  await screen.findByText("210.00 USD");
+  expect(requests.filter((path) => path.endsWith("/bars"))).toEqual([
+    "/AAPL/bars",
+  ]);
+  expect(
+    screen.getByRole("button", { name: "NVDA, no saved price" }).textContent,
+  ).toContain("-");
+});
 
-  const alert = await screen.findByRole("alert");
-  expect(alert.textContent).toContain("status 500");
-  expect(screen.queryByRole("table")).toBeNull();
+test("both filings on one date open from the chart's date list", async () => {
+  open();
+  await userEvent.click(
+    await screen.findByRole("button", { name: "2026-04-30 8-K, 10-Q" }),
+  );
+  const link = screen.getByRole("link", { name: /Open 8-K on sec.gov/ });
+  expect(link.getAttribute("href")).toBe("https://www.sec.gov/b");
+  // The second link has a lookalike hostname.
+  expect(screen.getByText("Link withheld: not on sec.gov")).toBeTruthy();
+});
 
-  fetchMock.mockResolvedValueOnce(barsResponse("AAPL", 210));
-  await userEvent.click(screen.getByRole("button", { name: "Retry" }));
-  expect(await screen.findByText("210.00")).toBeTruthy();
+test("a filing with no session stays in the list with its own date", async () => {
+  open("/s/AAPL/filings");
+  const rows = await screen.findAllByRole("row");
+  expect(rows).toHaveLength(4);
+  expect(within(rows[1]!).getByText("2026-06-13")).toBeTruthy();
+});
+
+test("a filings outage leaves prices usable", async () => {
+  replies["/AAPL/filings"] = json(
+    { code: "unavailable", message: "The SEC request failed.", retry_after: null },
+    502,
+  );
+  open();
+  expect(await screen.findByText("210.00 USD")).toBeTruthy();
+  expect((await screen.findByText(/SEC request failed/)).textContent).toContain(
+    "Prices are not affected",
+  );
+});
+
+test("old prices are labelled with their date and the reason", async () => {
+  replies["/AAPL/bars"] = json(
+    barsBody("AAPL", 210, {
+      status: "stale",
+      source: "massive",
+      problem: { code: "unavailable", message: "Down.", retry_after: null },
+    }),
+  );
+  open();
+  expect((await screen.findByText(/Down\./)).textContent).toBe(
+    "Showing saved prices to 2026-06-30. Down.",
+  );
+  expect(screen.getByText("Saved copy, out of date.")).toBeTruthy();
+  expect(screen.getByText("210.00 USD")).toBeTruthy();
+});
+
+test("a used-up quota counts down before a retry is allowed", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  replies["/AAPL/bars"] = json(
+    { code: "quota", message: "Five requests a minute.", retry_after: 30 },
+    429,
+  );
+  open();
+  const retry = await screen.findByRole<HTMLButtonElement>("button", {
+    name: /Retry in (29|30) s/,
+  });
+  expect(retry.disabled).toBe(true);
+  await act(() => vi.advanceTimersByTimeAsync(31_000));
+  replies["/AAPL/bars"] = json(barsBody("AAPL", 210));
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  await user.click(screen.getByRole("button", { name: "Retry" }));
+  expect(await screen.findByText("210.00 USD")).toBeTruthy();
 });
 
 test("a failed request is not repeated when the window regains focus", async () => {
-  fetchMock.mockImplementation(async () => new Response(null, { status: 500 }));
-  renderApp();
-  await screen.findByRole("alert");
-
+  replies["/AAPL/bars"] = () => new Response(null, { status: 500 });
+  open();
+  await screen.findByText(/status 500/);
   document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
-  await new Promise((resolve) => setTimeout(resolve, 20));
-
-  expect(fetchMock).toHaveBeenCalledTimes(1);
+  await pause();
+  expect(requests.filter((path) => path === "/AAPL/bars")).toHaveLength(1);
 });
 
 test("the local API is still used when the laptop is offline", async () => {
-  fetchMock.mockImplementation(async (url) =>
-    url.includes("AAPL") ? barsResponse("AAPL", 210) : barsResponse("MSFT", 440),
-  );
-  renderApp();
-  await screen.findByText("210.00");
-
+  open();
+  await screen.findByText("210.00 USD");
   window.dispatchEvent(new Event("offline"));
   try {
-    await userEvent.click(screen.getByRole("button", { name: "MSFT" }));
-    expect(await screen.findByText("440.00")).toBeTruthy();
+    await command("MSFT");
+    expect(await screen.findByText("440.00 USD")).toBeTruthy();
   } finally {
     window.dispatchEvent(new Event("online"));
   }
+});
+
+test("unmatched figures are replaced by a link to the report", async () => {
+  replies["/AAPL/income"] = json({
+    symbol: "AAPL",
+    status: "fresh",
+    filing: filing("k", "10-K", "2026-02-05", "https://www.sec.gov/k"),
+    statement: null,
+    problem: { code: "unmatched", message: "Read the document.", retry_after: null },
+  });
+  open();
+  await command("AAPL FA");
+  expect(await screen.findByText(/The figures are not shown/)).toBeTruthy();
+  expect(screen.getByRole("link", { name: /Open 10-K/ })).toBeTruthy();
+  expect(screen.queryByRole("table")).toBeNull();
+});
+
+test("removing a symbol updates the sidebar", async () => {
+  replies["/watchlist/AMD"] = json({
+    items: watchlistBody.items.filter((item) => item.symbol !== "AMD"),
+  });
+  open();
+  await command("WATCH");
+  expect(address()).toBe("/watch");
+  await userEvent.click(await screen.findByRole("button", { name: "Remove AMD" }));
+  expect(await screen.findByRole("button", { name: "Add AMD" })).toBeTruthy();
+  expect(requests).toContain("DELETE /watchlist/AMD");
+  const sidebar = screen.getByRole("navigation", { name: "Watchlist" });
+  expect(within(sidebar).queryByText("AMD")).toBeNull();
+});
+
+test("slash focuses the command bar and Escape leaves it", async () => {
+  open();
+  const input = screen.getByLabelText<HTMLInputElement>("Command");
+  await userEvent.keyboard("/");
+  expect(document.activeElement).toBe(input);
+  await userEvent.keyboard("/AAPL");
+  expect(input.value).toBe("AAPL");
+  await userEvent.keyboard("{Escape}");
+  expect(document.activeElement).not.toBe(input);
+  expect(input.value).toBe("");
 });

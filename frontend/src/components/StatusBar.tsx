@@ -1,22 +1,18 @@
-import type { SupportedSymbol } from "../api/client";
-import { useBars } from "../api/useBars";
+import { useHealth } from "../api/queries";
 
-export function StatusBar({ symbol }: { symbol: SupportedSymbol }) {
-  // Same query key as PricePanel, so this shares its request.
-  const { data, isFetching } = useBars(symbol);
+const MODES = {
+  demo: "Demo mode. All prices and filings are invented.",
+  live: "Live mode",
+};
 
+export function StatusBar() {
+  const { data, error } = useHealth();
   return (
     <footer className="status-bar">
-      <span>{symbol}</span>
-      {data ? (
-        <>
-          <span>Source: {data.source}</span>
-          <span>Fetched: {data.fetched_at}</span>
-          <span>{data.bars.length} sessions</span>
-        </>
-      ) : (
-        <span>{isFetching ? "Loading" : "No data"}</span>
-      )}
+      <span>
+        {data ? MODES[data.mode] : error ? error.message : "Connecting"}
+      </span>
+      <span>Commands: symbol, then GP, FIL or FA. WATCH edits the list.</span>
     </footer>
   );
 }

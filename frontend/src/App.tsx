@@ -1,20 +1,113 @@
-import { useState } from "react";
-import type { SupportedSymbol } from "./api/client";
+import { useEffect, useRef, useState } from "react";
+import type { View } from "./api/client";
 import { CommandBar } from "./components/CommandBar";
-import { PricePanel } from "./components/PricePanel";
+import { FilingsView } from "./components/FilingsView";
+import { FinancialsView } from "./components/FinancialsView";
+import { PriceView } from "./components/PriceView";
 import { StatusBar } from "./components/StatusBar";
 import { Watchlist } from "./components/Watchlist";
+import { WatchView } from "./components/WatchView";
+import { applyCommand, VIEWS, type Screen } from "./lib/screen";
+import { useScreen } from "./lib/useScreen";
+
+const VIEW_NAMES: Record<View, string> = {
+  price: "Price",
+  filings: "Filings",
+  financials: "Financials",
+};
 
 export function App() {
-  const [symbol, setSymbol] = useState<SupportedSymbol>("AAPL");
+  const [screen, go] = useScreen();
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const drawerButton = useRef<HTMLButtonElement>(null);
+  const { watch, symbol, view, range } = screen;
+
+  function show(change: Partial<Screen>) {
+    setDrawerOpen(false);
+    go({ ...screen, watch: false, ...change });
+  }
+
+  useEffect(() => {
+    document.title = `${watch ? "Watchlist" : symbol} | Equity Desk`;
+  }, [watch, symbol]);
+
+  // The drawer exists only at phone width. Escape closes it.
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setDrawerOpen(false);
+      drawerButton.current?.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [drawerOpen]);
 
   return (
     <div className="app">
-      <CommandBar />
-      <Watchlist selected={symbol} onSelect={setSymbol} />
-      {/* The key gives each symbol a fresh panel, scrolled to the top. */}
-      <PricePanel key={symbol} symbol={symbol} />
-      <StatusBar symbol={symbol} />
+      <CommandBar
+        onCommand={(command) => {
+          setDrawerOpen(false);
+          go(applyCommand(screen, command));
+        }}
+      >
+        <button
+          ref={drawerButton}
+          type="button"
+          className="drawer-button"
+          aria-expanded={drawerOpen}
+          aria-controls="watchlist"
+          onClick={() => setDrawerOpen(!drawerOpen)}
+        >
+          Watchlist
+        </button>
+      </CommandBar>
+      <Watchlist
+        selected={watch ? null : symbol}
+        open={drawerOpen}
+        onSelect={(chosen) => show({ symbol: chosen })}
+        onEdit={() => show({ watch: true })}
+      />
+      <main>
+        {watch ? (
+          <>
+            <h2>Edit watchlist</h2>
+            <WatchView onOpen={(chosen) => show({ symbol: chosen })} />
+          </>
+        ) : (
+          <>
+            <div className="title-row">
+              <h2>{symbol}</h2>
+              <div className="views" role="group" aria-label="View">
+                {VIEWS.map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    aria-pressed={option === view}
+                    onClick={() => show({ view: option })}
+                  >
+                    {VIEW_NAMES[option]}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {/* The key gives each company a fresh view with nothing selected. */}
+            {view === "price" && (
+              <PriceView
+                key={symbol}
+                symbol={symbol}
+                range={range}
+                onRange={(chosen) => show({ range: chosen })}
+              />
+            )}
+            {view === "filings" && <FilingsView key={symbol} symbol={symbol} />}
+            {view === "financials" && (
+              <FinancialsView key={symbol} symbol={symbol} />
+            )}
+          </>
+        )}
+      </main>
+      <StatusBar />
     </div>
   );
 }
