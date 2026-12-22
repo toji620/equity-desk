@@ -16,4 +16,4 @@ The SEC's JSON endpoints need no extra packages and would do for the filing list
 
 ## Consequences
 
-Demo mode stays small. The adapter depends on OpenBB's internal modules, so versions are locked and one test runs OpenBB's real code on a synthetic reply. If live filings turn out not to match, the app shows the document link instead of figures.
+Demo mode stays small. The adapter depends on OpenBB's internal modules, including one private attribute, so versions are locked and several tests run OpenBB's real code on synthetic data. If live filings turn out not to match, the app shows the document link instead of figures.

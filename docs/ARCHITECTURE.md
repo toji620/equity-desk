@@ -45,7 +45,7 @@ flowchart LR
 | Filing list | After six hours |
 | Income statement | Never, because a filed report does not change |
 
-A refresh happens only when someone opens the company. If it fails, the last good data stays on screen, marked as out of date, with the reason.
+A refresh happens only when someone opens the company. If it fails, the last good data stays on screen, marked as out of date, with the reason. Prices are also marked as out of date when the source answers but its newest session is missing.
 
 ## Rules that protect the figures
 

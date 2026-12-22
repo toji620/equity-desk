@@ -44,7 +44,7 @@ Checked by reading the installed code of `openbb-core` 2.0.1 and `openbb-sec` 2.
 - **Rate:** it limits itself to nine requests a second.
 - **Filings** (`SecCompanyFilingsFetcher`): the app uses `accession_number`, `report_type`, `filing_date`, `report_date` and `report_url`.
 - **Statements** (`SecAsFiledStatementsFetcher`): one row per figure, with `order`, `label`, `unit`, `value`, `period_beginning`, `period_ending`, `context_ref` and `tag`. `period_ending` can carry text such as "12 Months Ended".
-- **Estimated periods:** when a figure has no `context_ref`, OpenBB guesses the start of its period. The adapter refuses such statements and links to the document instead.
+- **Estimated periods:** when a figure has no `context_ref`, OpenBB guesses the start of its period. It does this for every 52 or 53 week year, such as those of Apple, Nvidia and AMD, because it counts 29 September 2024 to 27 September 2025 as 13 months. The adapter takes the real period from the facts in the same filing, and only when exactly one annual fact has the same tag, end date and size. Otherwise it withholds the figures and links to the document.
 - **Extra statements:** "income" also matches a separate statement of comprehensive income, so its lines can follow the income statement.
 - **Dependencies:** it installs about 90 packages, including Pandas and NumPy. This app does not import them, and OpenBB is an optional install that demo mode does not need.
 
