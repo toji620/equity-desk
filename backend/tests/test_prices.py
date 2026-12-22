@@ -39,15 +39,16 @@ def test_rejects_an_empty_series() -> None:
 
 
 @pytest.mark.parametrize("symbol", list(Symbol))
-def test_demo_series_covers_400_days_without_weekends(symbol: Symbol) -> None:
-    bars = DemoPriceProvider().get_bars(symbol).bars
-    assert (bars[-1].date - bars[0].date).days == 400
-    assert all(bar.date.weekday() < 5 for bar in bars)
+def test_demo_series_has_every_weekday_in_a_400_day_window(symbol: Symbol) -> None:
+    dates = [bar.date for bar in DemoPriceProvider().get_bars(symbol).bars]
+    window = [dt.date(2025, 5, 26) + dt.timedelta(n) for n in range(401)]
+    assert dates == [day for day in window if day.weekday() < 5]
 
 
-def test_demo_series_is_the_same_every_time() -> None:
-    provider = DemoPriceProvider()
-    assert provider.get_bars(Symbol.AMD) == provider.get_bars(Symbol.AMD)
+def test_demo_series_is_the_same_on_every_run() -> None:
+    # A close between the chosen ones, so it depends on the random walk.
+    bars = DemoPriceProvider().get_bars(Symbol.AMD).bars
+    assert (bars[5].date, bars[5].close) == (dt.date(2025, 6, 2), 140.92)
 
 
 def test_demo_aapl_contains_the_example_from_the_spec() -> None:
