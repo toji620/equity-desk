@@ -4,6 +4,8 @@ A personal equity research terminal for five US companies, built to run on one l
 
 The goal is to type a ticker, see how its price moved and open the original SEC filing from the chart. The project is at an early stage: today it shows invented daily closes in demo mode, and the rest is planned.
 
+![The app in demo mode: a watchlist on the left and a table of invented AAPL daily closes](docs/images/demo.png)
+
 ## Status
 
 | Part | State |
