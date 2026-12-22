@@ -9,6 +9,10 @@ A personal equity research terminal: FastAPI in `backend/`, React in `frontend/`
 | Install both sides | `make setup` |
 | Run both servers | `make dev`, then open http://127.0.0.1:5173 |
 | All tests | `make test` |
+| Browser tests | `make e2e` |
+| Speed targets | `make speed` |
+| Add OpenBB for live filings | `make setup-live` |
+| Check live sources, using real requests | `make check-live SYMBOL=AAPL` |
 | Lint and type checks | `make lint` |
 | Format Python | `make format` |
 | One backend test | `cd backend && uv run pytest tests/test_api.py -k health` |

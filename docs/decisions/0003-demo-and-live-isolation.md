@@ -1,6 +1,6 @@
 # 3. Demo and live data stay apart
 
-Date: 2026-12-22. Status: accepted, partly built.
+Date: 2026-12-22. Status: accepted, in use.
 
 ## Context
 
@@ -8,7 +8,7 @@ Demo prices are invented but look plausible. Showing one as if it were real woul
 
 ## Decision
 
-One setting, `EQUITY_DESK_MODE`, chooses the mode when the API starts, and the default is `demo`. Each mode will have its own SQLite file. Live mode never falls back to demo data.
+One setting, `EQUITY_DESK_MODE`, chooses the mode when the API starts, and the default is `demo`. Each mode has its own SQLite file. Live mode never falls back to demo data.
 
 ## Alternative rejected
 
@@ -16,4 +16,4 @@ Falling back to demo prices when a live request fails would keep the screen full
 
 ## Consequences
 
-A live failure must appear as a failure. Until live mode is built, choosing it stops the API from starting. Responses carry `source` and `status`, and the interface labels invented prices in words.
+A live failure must appear as a failure. Live mode without keys starts, but says which setting is missing instead of showing figures. Responses carry `source` and `status`, and the interface labels invented prices in words.
