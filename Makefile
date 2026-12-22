@@ -1,4 +1,4 @@
-.PHONY: setup dev dev-api dev-web test lint format
+.PHONY: setup setup-live check-live dev dev-api dev-web test lint format
 
 # Pass .env to the API only when the file exists. Demo mode does not need it.
 ENV_FILE := $(if $(wildcard .env),--env-file ../.env)
@@ -6,6 +6,15 @@ ENV_FILE := $(if $(wildcard .env),--env-file ../.env)
 setup:
 	cd backend && uv sync --locked
 	cd frontend && npm ci
+
+# Adds OpenBB, which live SEC filings need.
+setup-live: setup
+	cd backend && uv sync --locked --extra live
+
+# Uses real requests. SYMBOL can be changed: make check-live SYMBOL=NVDA
+SYMBOL ?= AAPL
+check-live:
+	cd backend && uv run $(ENV_FILE) python scripts/check_live.py $(SYMBOL)
 
 # Runs both servers. Ctrl+C stops both.
 dev:

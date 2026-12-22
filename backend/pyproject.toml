@@ -5,8 +5,16 @@ description = "Local API for Equity Desk"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi>=0.168.4",
+    "httpx2>=2.18.1",
     "pydantic>=2.14.4",
+    "tzdata>=2026.6",
     "uvicorn>=0.58.0",
+]
+
+[project.optional-dependencies]
+live = [
+    "openbb-core>=2.0.1",
+    "openbb-sec>=2.0.0",
 ]
 
 [build-system]
@@ -20,12 +28,17 @@ testpaths = ["tests"]
 strict = true
 packages = ["equity_desk", "tests"]
 
+[[tool.mypy.overrides]]
+# Optional, so CI checks types without it.
+module = "openbb_sec.*"
+ignore_missing_imports = true
+follow_imports = "skip"
+
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM"]
 
 [dependency-groups]
 dev = [
-    "httpx2>=2.18.1",
     "mypy>=2.5.0",
     "pytest>=9.2.0",
     "ruff>=0.17.8",
