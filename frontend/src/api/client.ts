@@ -21,9 +21,8 @@ export interface BarsResponse {
 
 export async function fetchBars(
   symbol: SupportedSymbol,
-  signal: AbortSignal,
 ): Promise<BarsResponse> {
-  const response = await fetch(`/api/v1/${symbol}/bars`, { signal });
+  const response = await fetch(`/api/v1/${symbol}/bars`);
   if (!response.ok) {
     throw new Error(`The API answered with status ${response.status}.`);
   }

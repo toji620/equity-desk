@@ -1,5 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen } from "@testing-library/react";
+import { StrictMode } from "react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { createQueryClient } from "./api/queryClient";
@@ -25,9 +26,11 @@ function barsResponse(symbol: string, close: number) {
 
 function renderApp() {
   render(
-    <QueryClientProvider client={createQueryClient()}>
-      <App />
-    </QueryClientProvider>,
+    <StrictMode>
+      <QueryClientProvider client={createQueryClient()}>
+        <App />
+      </QueryClientProvider>
+    </StrictMode>,
   );
 }
 
@@ -82,6 +85,11 @@ test("a late AAPL response never appears under MSFT", async () => {
 
   expect(screen.getByText("440.00")).toBeTruthy();
   expect(screen.queryByText("210.00")).toBeNull();
+
+  // It was saved for AAPL, so going back needs no new request.
+  await userEvent.click(screen.getByRole("button", { name: "AAPL" }));
+  await screen.findByText("210.00");
+  expect(fetchMock).toHaveBeenCalledTimes(2);
 });
 
 test("a failed request shows an error that can be retried", async () => {
@@ -95,4 +103,31 @@ test("a failed request shows an error that can be retried", async () => {
   fetchMock.mockResolvedValueOnce(barsResponse("AAPL", 210));
   await userEvent.click(screen.getByRole("button", { name: "Retry" }));
   expect(await screen.findByText("210.00")).toBeTruthy();
+});
+
+test("a failed request is not repeated when the window regains focus", async () => {
+  fetchMock.mockImplementation(async () => new Response(null, { status: 500 }));
+  renderApp();
+  await screen.findByRole("alert");
+
+  document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+test("the local API is still used when the laptop is offline", async () => {
+  fetchMock.mockImplementation(async (url) =>
+    url.includes("AAPL") ? barsResponse("AAPL", 210) : barsResponse("MSFT", 440),
+  );
+  renderApp();
+  await screen.findByText("210.00");
+
+  window.dispatchEvent(new Event("offline"));
+  try {
+    await userEvent.click(screen.getByRole("button", { name: "MSFT" }));
+    expect(await screen.findByText("440.00")).toBeTruthy();
+  } finally {
+    window.dispatchEvent(new Event("online"));
+  }
 });
