@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { View } from "./api/client";
 import { CommandBar } from "./components/CommandBar";
@@ -17,15 +18,28 @@ const VIEW_NAMES: Record<View, string> = {
 };
 
 export function App() {
-  const [screen, go] = useScreen();
+  const [screen, setScreen] = useScreen();
+  const queryClient = useQueryClient();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const drawerButton = useRef<HTMLButtonElement>(null);
   const { watch, symbol, view, range } = screen;
 
-  function show(change: Partial<Screen>) {
-    setDrawerOpen(false);
-    go({ ...screen, watch: false, ...change });
+  function go(next: Screen) {
+    if (drawerOpen) {
+      // The drawer is about to hide whatever has focus inside it.
+      drawerButton.current?.focus();
+      setDrawerOpen(false);
+    }
+    // A new view checks the age of its data when it appears. Asking again for
+    // the one already open has to do that here.
+    if (next.symbol === symbol && next.view === view) {
+      void queryClient.refetchQueries({ type: "active", stale: true });
+    }
+    setScreen(next);
   }
+
+  const show = (change: Partial<Screen>) =>
+    go({ ...screen, watch: false, ...change });
 
   useEffect(() => {
     document.title = `${watch ? "Watchlist" : symbol} | Equity Desk`;
@@ -46,10 +60,7 @@ export function App() {
   return (
     <div className="app">
       <CommandBar
-        onCommand={(command) => {
-          setDrawerOpen(false);
-          go(applyCommand(screen, command));
-        }}
+        onCommand={(command) => go(applyCommand(screen, command))}
       >
         <button
           ref={drawerButton}

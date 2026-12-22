@@ -51,12 +51,13 @@ const filing = (id: string, form: string, date: string, url: string | null) => (
 const filingsBody = (symbol: string) => ({
   ...stamp,
   symbol,
-  searched_from: "2025-06-30",
+  searched_from: "2024-12-27",
   searched_to: "2026-06-30",
   filings: [
     filing("s", "8-K", "2026-06-13", null),
     filing("b", "8-K", "2026-04-30", "https://www.sec.gov/b"),
     filing("a", "10-Q", "2026-04-30", "https://sec.gov.evil.test/a"),
+    filing("old", "10-K", "2025-06-27", null),
   ],
 });
 
@@ -227,9 +228,7 @@ test("a filings outage leaves prices usable", async () => {
   );
   open();
   expect(await screen.findByText("210.00 USD")).toBeTruthy();
-  expect((await screen.findByText(/SEC request failed/)).textContent).toContain(
-    "Prices are not affected",
-  );
+  expect(await screen.findByText(/SEC request failed/)).toBeTruthy();
 });
 
 test("old prices are labelled with their date and the reason", async () => {
@@ -244,7 +243,7 @@ test("old prices are labelled with their date and the reason", async () => {
   expect((await screen.findByText(/Down\./)).textContent).toBe(
     "Showing saved prices to 2026-06-30. Down.",
   );
-  expect(screen.getByText("Saved copy, out of date.")).toBeTruthy();
+  expect(screen.getByText("Out of date.")).toBeTruthy();
   expect(screen.getByText("210.00 USD")).toBeTruthy();
 });
 
@@ -326,4 +325,65 @@ test("slash focuses the command bar and Escape leaves it", async () => {
   await userEvent.keyboard("{Escape}");
   expect(document.activeElement).not.toBe(input);
   expect(input.value).toBe("");
+});
+
+test("asking again for the open company refreshes data that has aged", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  open();
+  await screen.findByText("210.00 USD");
+  const count = () => requests.filter((path) => path === "/AAPL/bars").length;
+  await user.type(screen.getByLabelText("Command"), "AAPL{Enter}");
+  expect(count()).toBe(1);
+
+  await act(() => vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000));
+  expect(count()).toBe(1);
+  replies["/AAPL/bars"] = json(barsBody("AAPL", 220));
+  await user.type(screen.getByLabelText("Command"), "AAPL{Enter}");
+  expect(await screen.findByText("220.00 USD")).toBeTruthy();
+});
+
+test("live prices stop saying up to date when a refresh fails", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  replies["/AAPL/bars"] = json(barsBody("AAPL", 210, { status: "fresh" }));
+  open();
+  expect(await screen.findByText("Up to date.")).toBeTruthy();
+  await act(() => vi.advanceTimersByTimeAsync(10 * 60 * 1000));
+  replies["/AAPL/bars"] = () => new Response(null, { status: 500 });
+  await user.type(screen.getByLabelText("Command"), "AAPL{Enter}");
+  expect(await screen.findByText("Out of date.")).toBeTruthy();
+  expect(screen.queryByText("Up to date.")).toBeNull();
+});
+
+test("the status bar recovers when the API comes back", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  replies["/health"] = () => new Response(null, { status: 500 });
+  open();
+  const bar = screen.getByRole("contentinfo");
+  await within(bar).findByText(/status 500/);
+  replies["/health"] = json({ status: "ok", mode: "live" });
+  await act(() => vi.advanceTimersByTimeAsync(5_100));
+  expect(await within(bar).findByText("Live mode")).toBeTruthy();
+});
+
+test("a slow older read does not bring a removed symbol back", async () => {
+  open("/s/AAPL/price");
+  await screen.findByText("210.00 USD");
+  await command("WATCH");
+  await screen.findByRole("button", { name: "Remove AMD" });
+  let finishRead: (response: Response) => void = () => {};
+  replies["/watchlist"] = () => new Promise((resolve) => (finishRead = resolve));
+  replies["/watchlist/AMD"] = json({
+    items: watchlistBody.items.filter((item) => item.symbol !== "AMD"),
+  });
+  // Loading a company reads the watchlist again.
+  await command("MSFT");
+  await screen.findByText("440.00 USD");
+  await command("WATCH");
+  await userEvent.click(await screen.findByRole("button", { name: "Remove AMD" }));
+  await screen.findByRole("button", { name: "Add AMD" });
+  finishRead(Response.json(watchlistBody));
+  await pause();
+  expect(screen.getByRole("button", { name: "Add AMD" })).toBeTruthy();
 });

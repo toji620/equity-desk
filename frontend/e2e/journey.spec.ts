@@ -51,6 +51,23 @@ test("clicking a gold marker opens its filings", async ({ page }) => {
   await expect(chart.locator("canvas").first()).toBeVisible();
   await page.goto("/s/AAPL/price?range=3m");
   await expect(page.getByText("2026-04-30 8-K, 10-Q")).toBeVisible();
+  // The gold dot itself, since a click anywhere on its day would also work.
+  await expect
+    .poll(() =>
+      chart.locator("canvas").evaluateAll((canvases) =>
+        (canvases as HTMLCanvasElement[]).some((canvas) => {
+          const { width, height } = canvas;
+          if (!width || !height) return false;
+          const { data } = canvas.getContext("2d")!.getImageData(0, 0, width, height);
+          for (let i = 0; i < data.length; i += 4) {
+            if (data[i] === 240 && data[i + 1] === 193 && data[i + 2] === 75) return true;
+          }
+          return false;
+        }),
+      ),
+    )
+    .toBe(true);
+
   // 30 April is session 24 of 67, so scan the area where it is drawn.
   const box = (await chart.boundingBox())!;
   const details = page.getByRole("heading", { name: "Filed on 2026-04-30" });
@@ -86,6 +103,7 @@ test("at phone width the watchlist is a drawer", async ({ page }) => {
   await button.click();
   await drawer.getByRole("button", { name: /^MSFT/ }).click();
   await expect(drawer).toBeHidden();
+  await expect(button).toBeFocused();
   await expect(page.getByRole("heading", { name: "MSFT" })).toBeVisible();
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - window.innerWidth,

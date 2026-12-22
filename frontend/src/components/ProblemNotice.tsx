@@ -14,7 +14,8 @@ interface Props {
 export function ProblemNotice({ lead, error, since, onRetry, busy }: Props) {
   const problem = error instanceof ApiError ? error.problem : error;
   const wait = "retry_after" in problem ? (problem.retry_after ?? 0) : 0;
-  const left = useSecondsUntil(since + wait * 1000);
+  // The clock inside may be a moment old, so never show more than the wait.
+  const left = Math.min(wait, useSecondsUntil(since + wait * 1000));
 
   return (
     <div className="notice">

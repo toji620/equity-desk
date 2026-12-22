@@ -3,6 +3,8 @@ import { formatInstant } from "../lib/format";
 
 interface Props {
   status: Status;
+  /** Set when the last attempt to refresh failed, so this is an old copy. */
+  failed: boolean;
   source: string;
   fetchedAt: string;
   children: string;
@@ -17,13 +19,14 @@ const SOURCES: Record<string, string> = {
 const LABELS: Record<Status, string> = {
   demo: "Invented for the demo.",
   fresh: "Up to date.",
-  stale: "Saved copy, out of date.",
+  stale: "Out of date.",
 };
 
-export function Provenance({ status, source, fetchedAt, children }: Props) {
+export function Provenance({ status, failed, source, fetchedAt, children }: Props) {
+  const shown = failed && status === "fresh" ? "stale" : status;
   return (
     <p className="provenance">
-      <strong>{LABELS[status]}</strong> {children} Source:{" "}
+      <strong>{LABELS[shown]}</strong> {children} Source:{" "}
       {SOURCES[source] ?? source}, fetched {formatInstant(fetchedAt)}.
     </p>
   );

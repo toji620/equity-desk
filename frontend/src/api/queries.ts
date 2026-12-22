@@ -53,7 +53,11 @@ export function useWatchlistChange() {
         `/watchlist/${symbol}`,
         saved ? "PUT" : "DELETE",
       ),
-    onSuccess: (list) => client.setQueryData(["watchlist"], list),
+    onSuccess: async (list) => {
+      // An older read that is still running must not overwrite this answer.
+      await client.cancelQueries({ queryKey: ["watchlist"] });
+      client.setQueryData(["watchlist"], list);
+    },
   });
 }
 
@@ -61,5 +65,7 @@ export function useHealth() {
   return useQuery({
     queryKey: ["health"],
     queryFn: () => request<HealthResponse>("/health"),
+    // Local and free, so keep checking: the API can restart, or change mode.
+    refetchInterval: (query) => (query.state.error ? 5_000 : 30_000),
   });
 }

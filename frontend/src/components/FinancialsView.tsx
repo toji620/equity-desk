@@ -36,7 +36,10 @@ export function FinancialsView({ symbol }: { symbol: SupportedSymbol }) {
         </p>
       )}
       {data?.statement && (
-        <Statement status={data.status} statement={data.statement} />
+        <Statement
+          status={data.status}
+          failed={error !== null}
+          statement={data.statement} />
       )}
     </>
   );
@@ -44,14 +47,16 @@ export function FinancialsView({ symbol }: { symbol: SupportedSymbol }) {
 
 interface StatementProps {
   status: IncomeResponse["status"];
+  failed: boolean;
   statement: NonNullable<IncomeResponse["statement"]>;
 }
 
-function Statement({ status, statement }: StatementProps) {
+function Statement({ status, failed, statement }: StatementProps) {
   return (
     <>
       <Provenance
         status={status}
+        failed={failed}
         source={statement.source}
         fetchedAt={statement.fetched_at}
       >

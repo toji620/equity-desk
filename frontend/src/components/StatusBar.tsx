@@ -10,7 +10,7 @@ export function StatusBar() {
   return (
     <footer className="status-bar">
       <span>
-        {data ? MODES[data.mode] : error ? error.message : "Connecting"}
+        {error ? error.message : data ? MODES[data.mode] : "Connecting"}
       </span>
       <span>Commands: symbol, then GP, FIL or FA. WATCH edits the list.</span>
     </footer>

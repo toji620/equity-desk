@@ -1,5 +1,6 @@
 import type { SupportedSymbol } from "../api/client";
 import { useFilings } from "../api/queries";
+import { monthsBefore } from "../lib/priceChange";
 import { DocumentLink } from "./DocumentLink";
 import { ProblemNotice } from "./ProblemNotice";
 import { Provenance } from "./Provenance";
@@ -14,6 +15,9 @@ export function FilingsView({ symbol }: { symbol: SupportedSymbol }) {
   const { data, error, isFetching, refetch, errorUpdatedAt, dataUpdatedAt } =
     useFilings(symbol);
   const problem = error ?? data?.problem;
+  // The API sends more than a year so that the chart can mark all of its days.
+  const since = data ? monthsBefore(data.searched_to, 12) : "";
+  const lastYear = data?.filings.filter((f) => f.filing_date >= since) ?? [];
 
   return (
     <>
@@ -31,12 +35,13 @@ export function FilingsView({ symbol }: { symbol: SupportedSymbol }) {
         <>
           <Provenance
             status={data.status}
+            failed={error !== null}
             source={data.source}
             fetchedAt={data.fetched_at}
           >
-            {`Annual, quarterly and current reports filed from ${data.searched_from} to ${data.searched_to}.`}
+            {`Annual, quarterly and current reports filed from ${since} to ${data.searched_to}.`}
           </Provenance>
-          {data.filings.length === 0 ? (
+          {lastYear.length === 0 ? (
             <p>No reports were filed in this period.</p>
           ) : (
             <div className="table-scroll">
@@ -50,7 +55,7 @@ export function FilingsView({ symbol }: { symbol: SupportedSymbol }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {data.filings.map((filing) => (
+                  {lastYear.map((filing) => (
                     <tr key={filing.filing_id}>
                       <td>{filing.filing_date}</td>
                       <td>

@@ -55,7 +55,10 @@ export function PriceView({ symbol, range, onRange }: Props) {
         />
       )}
       {bars.data ? (
-        <Prices data={bars.data} filings={filings.data} range={range} />
+        <Prices
+          data={bars.data}
+          failed={bars.isError}
+          filings={filings.data} range={range} />
       ) : (
         !barsProblem && <p role="status">Loading {symbol} prices</p>
       )}
@@ -64,7 +67,7 @@ export function PriceView({ symbol, range, onRange }: Props) {
           lead={
             filings.data
               ? "Filing markers come from a saved list."
-              : "Filing markers are missing. Prices are not affected."
+              : "Filing markers are missing."
           }
           error={filingsProblem}
           since={filings.error ? filings.errorUpdatedAt : filings.dataUpdatedAt}
@@ -78,11 +81,12 @@ export function PriceView({ symbol, range, onRange }: Props) {
 
 interface PricesProps {
   data: BarsResponse;
+  failed: boolean;
   filings: FilingsResponse | undefined;
   range: Range;
 }
 
-function Prices({ data, filings, range }: PricesProps) {
+function Prices({ data, failed, filings, range }: PricesProps) {
   const [selected, setSelected] = useState<string | null>(null);
   const shown = useMemo(() => selectWindow(data.bars, range), [data, range]);
   const matched = useMemo(
@@ -125,6 +129,7 @@ function Prices({ data, filings, range }: PricesProps) {
       />
       <Provenance
         status={data.status}
+        failed={failed}
         source={data.source}
         fetchedAt={data.fetched_at}
       >
