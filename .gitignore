@@ -34,3 +34,7 @@ coverage/
 
 # Saved data
 data/
+
+# Browser test output
+test-results/
+playwright-report/

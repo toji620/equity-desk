@@ -1,4 +1,4 @@
-.PHONY: setup setup-live check-live dev dev-api dev-web test lint format
+.PHONY: setup setup-live check-live dev dev-api dev-web test e2e speed lint format
 
 # Pass .env to the API only when the file exists. Demo mode does not need it.
 ENV_FILE := $(if $(wildcard .env),--env-file ../.env)
@@ -29,6 +29,13 @@ dev-web:
 test:
 	cd backend && uv run pytest
 	cd frontend && npm test
+
+# Browser tests. They use their own ports and a temporary database.
+e2e:
+	cd frontend && npx playwright install chromium-headless-shell && npm run e2e
+
+speed:
+	cd frontend && npx playwright install chromium-headless-shell && npm run speed
 
 lint:
 	cd backend && uv run ruff format --check . && uv run ruff check . && uv run mypy

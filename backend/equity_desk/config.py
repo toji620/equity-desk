@@ -36,6 +36,7 @@ def load_settings(env: Mapping[str, str]) -> Settings:
         raise ValueError("EQUITY_DESK_MODE must be 'demo' or 'live'") from None
     return Settings(
         mode=mode,
+        data_dir=Path(env.get("EQUITY_DESK_DATA_DIR") or DATA_DIR),
         massive_api_key=env.get("MASSIVE_API_KEY", "").strip(),
         sec_contact=env.get("SEC_CONTACT", "").strip(),
     )
