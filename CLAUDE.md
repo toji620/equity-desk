@@ -30,7 +30,7 @@ TypeScript stays on 6.0 until `typescript-eslint` supports 7.
 The owner must be able to explain every part of this codebase.
 
 - Before each piece, explain what it does, why it exists and one alternative that was rejected.
-- Leave the pieces marked "owner writes" in the prompts to the owner. Supply the signature, failing tests and hints. Give the solution only when asked for it.
+- The owner writes these pieces: the command parser, the price change function, the function that matches filings to chart sessions, and the watchlist SQL and routes. Supply the signature, failing tests and hints. Give the solution only when asked for it.
 - At the end of a milestone, ask three questions about how it works, and correct any wrong answers.
 
 ## Code

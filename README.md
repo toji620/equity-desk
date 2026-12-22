@@ -29,7 +29,7 @@ make dev
 
 Open http://127.0.0.1:5173. Press Ctrl+C to stop both servers. Ports 5173 and 8000 must be free.
 
-The API's own documentation is at http://127.0.0.1:8000/docs while it runs.
+The API's own documentation is at http://127.0.0.1:8000/docs while it runs. That page loads its styling from the internet; the app itself does not.
 
 ## How it works
 

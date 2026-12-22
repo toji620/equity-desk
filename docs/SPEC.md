@@ -17,7 +17,7 @@ Claims about providers below came from planning. [PROVIDERS.md](PROVIDERS.md) re
 
 Type a ticker, see how its price moved and open the company’s original filing from the chart. Build this complete workflow for five US companies first.
 
-**Desktop layout** — Command bar at the top, watchlist on the left, chart or reports in the main area and status at the bottom. A filing marker opens the filing details under the chart.
+**Desktop layout**: Command bar at the top, watchlist on the left, chart or reports in the main area and status at the bottom. A filing marker opens the filing details under the chart.
 
 ### How the screen works
 
@@ -189,6 +189,6 @@ For portfolio research, import two ETF holdings files and calculate their overla
 
 ### Technical references
 
-- **OpenBB V5** — [Installation](https://docs.openbb.co/odp/python/installation)  ·  [Provider changes](https://docs.openbb.co/odp/python/faqs/data_providers)  ·  [Filings](https://docs.openbb.co/odp/python/reference/sec/company_filings)  ·  [Financial statements](https://docs.openbb.co/odp/python/reference/sec/financial_statements)
-- **Massive** — [Plan limits](https://massive.com/pricing?product=stocks)  ·  [Daily bars](https://massive.com/docs/rest/stocks/aggregates/custom-bars)  ·  [Adjustments](https://massive.com/knowledge-base/article/is-massives-stock-data-adjusted-for-splits-or-dividends)  ·  [Release timing](https://massive.com/knowledge-base/article/on-the-free-basic-plan-when-can-i-pull-the-previous-trading-days-data)
-- **Usage** — [SEC fair access](https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data)  ·  [Chart attribution](https://github.com/tradingview/lightweight-charts/blob/master/website/versioned_docs/version-5.1/intro.mdx)  ·  [OpenBB licence](https://docs.openbb.co/odp/python/faqs/license)
+- **OpenBB V5**: [Installation](https://docs.openbb.co/odp/python/installation)  ·  [Provider changes](https://docs.openbb.co/odp/python/faqs/data_providers)  ·  [Filings](https://docs.openbb.co/odp/python/reference/sec/company_filings)  ·  [Financial statements](https://docs.openbb.co/odp/python/reference/sec/financial_statements)
+- **Massive**: [Plan limits](https://massive.com/pricing?product=stocks)  ·  [Daily bars](https://massive.com/docs/rest/stocks/aggregates/custom-bars)  ·  [Adjustments](https://massive.com/knowledge-base/article/is-massives-stock-data-adjusted-for-splits-or-dividends)  ·  [Release timing](https://massive.com/knowledge-base/article/on-the-free-basic-plan-when-can-i-pull-the-previous-trading-days-data)
+- **Usage**: [SEC fair access](https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data)  ·  [Chart attribution](https://github.com/tradingview/lightweight-charts/blob/master/website/versioned_docs/version-5.1/intro.mdx)  ·  [OpenBB licence](https://docs.openbb.co/odp/python/faqs/license)

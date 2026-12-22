@@ -16,4 +16,4 @@ Calling a source directly inside a route is less code at first. Its field names 
 
 ## Consequences
 
-Every provider passes the same validation. A source can be replaced in one file. The cost is one extra layer to read. Interfaces for filings will be added when filings are built, not before.
+Every provider passes the same validation. Replacing a source means writing one adapter and choosing it in `main.py`, without touching field names elsewhere. Adding live data also needs new freshness statuses beside `demo`. The cost is one extra layer to read. Interfaces for filings will be added when filings are built, not before.

@@ -22,7 +22,7 @@ flowchart LR
 - **App** holds one piece of state, the selected symbol. Nothing else decides which company is on screen.
 - **Price panel and status bar** both ask for the same query. TanStack Query sends one request and gives both the result.
 - **Vite** forwards `/api` to port 8000, so the browser sees one origin and the API needs no cross-origin rules.
-- **Routes** check the symbol, call a provider and add a status. They do not know where prices come from.
+- **Routes** check the symbol, call a provider and add a status. They use the interface, not a specific source. The bars route labels every response `demo`, because that is the only status that exists so far.
 - **PriceProvider** is the boundary. The planned Massive adapter will satisfy the same interface.
 
 ## A request, step by step
