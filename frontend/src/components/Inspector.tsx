@@ -10,7 +10,7 @@ import {
   formatPrice,
   formatUnit,
 } from "../lib/format";
-import { KEY_LINES } from "../lib/keyLines";
+import { keyRows } from "../lib/keyLines";
 import { priceChange } from "../lib/priceChange";
 import type { EventFocus } from "../lib/useEventFocus";
 import type { Bar } from "../api/client";
@@ -218,12 +218,7 @@ function Row(props: { name: string; bar: Bar | null; from?: Bar | null; note?: s
 function AnnualFigures({ symbol }: { symbol: SupportedSymbol }) {
   const income = useIncome(symbol, false);
   const statement = income.data?.statement;
-  const rows = KEY_LINES.flatMap(
-    (label) =>
-      statement?.rows.find(
-        (row) => label.test(row.label) && row.values[0] != null && row.unit !== "shares",
-      ) ?? [],
-  );
+  const rows = keyRows(statement?.rows ?? []);
   const period = statement?.periods[0];
 
   return (

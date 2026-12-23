@@ -1,7 +1,7 @@
 import type { IncomeResponse, SupportedSymbol } from "../api/client";
 import { useIncome } from "../api/queries";
 import { formatPercent, formatUnit } from "../lib/format";
-import { isKeyLine } from "../lib/keyLines";
+import { keyRows } from "../lib/keyLines";
 import { DocumentLink } from "./DocumentLink";
 import { Figure } from "./Figure";
 import { ProblemNotice } from "./ProblemNotice";
@@ -49,6 +49,7 @@ interface StatementProps {
 }
 
 function Statement({ statement }: StatementProps) {
+  const key = keyRows(statement.rows);
   return (
     <>
       <div className="table-scroll">
@@ -74,7 +75,7 @@ function Statement({ statement }: StatementProps) {
               <tr
                 key={index}
                 data-heading={row.values.length === 0}
-                data-key={isKeyLine(row)}
+                data-key={key.includes(row)}
               >
                 <th scope="row">
                   {/* A tag from the data file, not printed in the report. */}
