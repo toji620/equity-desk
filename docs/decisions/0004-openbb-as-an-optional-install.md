@@ -1,6 +1,6 @@
 # 4. OpenBB as an optional install
 
-Date: 2026-12-22. Status: accepted, not yet tried on a live filing.
+Date: 2026-12-22. Status: accepted. Tried on live filings on 2026-12-23.
 
 ## Context
 

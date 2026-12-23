@@ -12,6 +12,7 @@ These override the rest of this document wherever the two disagree.
 4. **Give the command grammar one definition.** `SYMBOL [GP|FA|FIL] [1M|3M|1Y]`, or `WATCH`. A range is valid only with `GP`. Anything else is an error that leaves the current screen alone. `WATCH` is a reserved word, never a ticker.
 5. **Calculate price change in one place.** It lives in one pure TypeScript function and is not duplicated in Python.
 6. **Keep demo and live data apart.** `EQUITY_DESK_MODE` is `demo` or `live` and defaults to `demo`. Each mode has its own SQLite file. Live mode never falls back to demo data.
+7. **The interface has an inspector and a palette.** The command bar suggests commands, filing details open in a side panel instead of under the chart, and filings have lanes on the chart's time axis. The colours are mint for price, amber for filings only and red for falls. [Decision 5](decisions/0005-interface-design.md) has the reasons.
 
 Claims about providers below came from planning. [PROVIDERS.md](PROVIDERS.md) records which ones have been checked.
 

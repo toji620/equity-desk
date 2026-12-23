@@ -35,7 +35,13 @@ flowchart LR
 5. If not, it spends one request from the budget and calls Massive. Other callers wanting the same company wait for that one answer.
 6. The reply is checked, then replaces the saved window in one transaction.
 7. `selectWindow` cuts the series to three months and works out the change. Another range repeats only this step.
-8. `matchFilings` pairs filings with sessions, and the chart draws a gold marker for each.
+8. `matchFilings` pairs filings with sessions. The chart draws a marker for each and reports where it is on screen, so the filing lanes below use the same positions through zoom and pan.
+
+## One filing in focus
+
+`useEventFocus` holds one hovered and one pinned date for the open company. The chart, lanes, inspector and filing table all read it and set it, so pointing at a filing in any of them marks it in the others.
+
+The inspector and status bar only read data that is already loaded. The annual figures have a button because loading them can contact the SEC. Watchlist sparklines use saved closes, so opening the app still loads one company.
 
 ## When saved data is refreshed
 

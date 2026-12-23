@@ -5,9 +5,9 @@
 | Milestone | Result | State |
 | --- | --- | --- |
 | 0. Skeleton | Demo closes travel from the API to the screen | Done |
-| 1. Prove access | Provider terms checked, one authorised request made per source | Terms checked. Requests wait for a Massive key and an SEC contact address. |
-| 2. First chart | `AAPL GP 3M` draws a chart with the correct price change, and repeat lookups use saved data | Done with demo data. Massive adapter tested only on synthetic replies. |
-| 3. Research | Filing markers, filing list and annual income statement | Done with demo data. SEC adapter tested only on synthetic replies. |
+| 1. Prove access | Provider terms checked, one authorised request made per source | Done on 2026-12-23 |
+| 2. First chart | `AAPL GP 3M` draws a chart with the correct price change, and repeat lookups use saved data | Done |
+| 3. Research | Filing markers, filing list and annual income statement | Done. The comparison by hand is still to do. |
 | 4. Personalise | Saved watchlist, keyboard navigation, responsive layout, and stale, quota and error states | Done |
 | 5. Demonstrate | Browser tests, measured speed and a v1.0.0 release | Tests and measurements done. Not released. |
 

@@ -2,16 +2,18 @@
 
 A personal equity research terminal for five US companies, built to run on one laptop.
 
-Type `AAPL GP 3M` to see three months of closing prices with a marker on each day the company filed a report. Then open the filing list or the annual income statement without touching the mouse.
+Prices and filings share one time axis. Point at a filing, in the lanes under the chart or in any list, and a line slides to that day on the chart while the inspector shows the report and the closes around it. Click to pin it.
 
-![The app in demo mode: a year of invented AAPL prices with gold filing markers](docs/images/demo.png)
+![A filing previewed in demo mode: a line on the chart, its mark in the filing lanes, and the closes around it in the inspector](docs/images/demo.png)
+
+The screenshots use demo mode, where every price and filing is invented.
 
 ## Status
 
 | Part | State |
 | --- | --- |
-| Commands, price chart, ranges and price change | Done |
-| Filing markers, filing list and annual income statement | Done |
+| Command palette, price chart with zoom and pan, ranges and price change | Done |
+| Filing lanes, inspector, filing list and annual income statement | Done |
 | Saved watchlist, keyboard use, phone layout | Done |
 | Demo mode with invented data | Done |
 | Live prices from Massive | Working. Loaded for all five companies on 23 December 2026. |
@@ -33,7 +35,9 @@ Open http://127.0.0.1:5173. Press Ctrl+C to stop both servers. Ports 5173 and 80
 
 ## Commands
 
-Press `/` to reach the command bar from anywhere.
+Press `/`, Cmd+K or Ctrl+K to reach the command bar from anywhere. It suggests commands as you type, so `nv` offers NVDA and `microsoft filings` offers `MSFT FIL`. Tab completes and Enter runs.
+
+![The command palette suggesting NVDA commands](docs/images/palette.png)
 
 | Command | Opens |
 | --- | --- |
@@ -45,9 +49,13 @@ Press `/` to reach the command bar from anywhere.
 
 Supported symbols are AAPL, MSFT, NVDA, AMD and GOOGL.
 
+Single keys work when you are not typing: `J` and `K` move through the watchlist, `P`, `F` and `I` change the view, `1`, `2` and `3` change the range, and `[` and `]` fold the side panels. With the chart focused, the arrow keys move by session and Enter pins a filing. Press `?` for the full list.
+
+![The filings view, with the same filing marked in the table, chart and inspector](docs/images/filings.png)
+
 ## Live mode
 
-This path has not been tried with real accounts yet. It needs your own Massive API key, and a name and email address for the SEC, which asks automated clients to say who they are.
+It needs your own Massive API key, and a name and email address for the SEC, which asks automated clients to say who they are.
 
 ```bash
 make setup-live          # also installs OpenBB
@@ -90,7 +98,9 @@ sequenceDiagram
 | SQLite | Keeps prices and the watchlist across restarts, with no server to run |
 | React, TypeScript and Vite | Components for independent panels, with types that catch misspelt fields |
 | TanStack Query | Keeps one result per symbol, so a slow response cannot appear under the wrong company |
-| Lightweight Charts | Draws the line and filing markers. By TradingView, credited under the chart. |
+| Lightweight Charts | Draws the price line and filing markers. By TradingView, credited in the status bar. |
+| Inter, IBM Plex Mono and Lucide | Interface type, figures and icons, all served locally |
+| Plain CSS with custom properties | One set of design tokens. [Decision 5](docs/decisions/0005-interface-design.md) explains why there is no animation library. |
 | OpenBB, live mode only | Reads income statements with the filing's own labels and order |
 | uv and npm | Lockfiles make every install the same |
 
@@ -110,7 +120,7 @@ Speed on the development laptop, in demo mode, over 20 commands switching betwee
 | From Enter to | Target | Measured, 19th of 20 runs |
 | --- | --- | --- |
 | First visible response | 100 ms | 17 ms |
-| Chart drawn | 500 ms | 50 ms |
+| Chart drawn | 500 ms | 51 ms |
 
 ## Roadmap
 
