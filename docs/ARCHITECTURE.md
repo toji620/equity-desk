@@ -35,7 +35,7 @@ flowchart LR
 5. If not, it spends one request from the budget and calls Massive. Other callers wanting the same company wait for that one answer.
 6. The reply is checked, then replaces the saved window in one transaction.
 7. `selectWindow` cuts the series to three months and works out the change. Another range repeats only this step.
-8. `matchFilings` pairs filings with sessions. The chart draws a marker for each and reports where it is on screen, so the filing lanes below use the same positions through zoom and pan.
+8. `matchFilings` pairs filings with sessions. The chart draws a dot and a stem for each and reports where it is on screen, so the filing lanes below use the same positions through zoom and pan.
 
 ## One filing in focus
 
