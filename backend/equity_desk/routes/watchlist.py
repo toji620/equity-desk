@@ -14,7 +14,9 @@ def create_router(db: Database) -> APIRouter:
     def current() -> WatchlistResponse:
         return WatchlistResponse(
             items=[
-                WatchlistItem(symbol=symbol, saved_price=price)
+                WatchlistItem(
+                    symbol=symbol, saved_price=price, recent=db.recent_bars(symbol)
+                )
                 for symbol, price in db.watchlist()
             ]
         )

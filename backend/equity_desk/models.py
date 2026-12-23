@@ -188,6 +188,8 @@ class SavedPrice(BaseModel):
 class WatchlistItem(BaseModel):
     symbol: Symbol
     saved_price: SavedPrice | None
+    # Up to 30 sessions ending with the saved price, oldest first.
+    recent: list[Bar]
 
 
 class WatchlistResponse(BaseModel):

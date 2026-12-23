@@ -230,6 +230,16 @@ class Database:
             for row in rows
         ]
 
+    def recent_bars(self, symbol: Symbol, sessions: int = 30) -> list[Bar]:
+        """The last saved closes, oldest first. Each database has one source."""
+        with self.transaction() as tx:
+            rows = tx.execute(
+                "SELECT date, close FROM bars WHERE symbol = ?"
+                " ORDER BY date DESC LIMIT ?",
+                (symbol, sessions),
+            ).fetchall()
+        return [Bar.model_validate(dict(row)) for row in reversed(rows)]
+
     def add_to_watchlist(self, symbol: Symbol, now: dt.datetime) -> None:
         with self.transaction() as tx:
             tx.execute(

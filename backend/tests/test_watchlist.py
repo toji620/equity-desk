@@ -63,3 +63,10 @@ def test_shows_the_saved_price_after_a_symbol_is_opened(client: TestClient) -> N
 def test_unknown_symbols_are_refused(client: TestClient) -> None:
     assert client.put(f"{URL}/TSLA").status_code == 404
     assert client.delete(f"{URL}/WATCH").status_code == 404
+
+
+def test_recent_closes_come_only_from_saved_prices(client: TestClient) -> None:
+    bars = client.get("/api/v1/AAPL/bars").json()["bars"]
+    recent = {i["symbol"]: i["recent"] for i in client.get(URL).json()["items"]}
+    assert recent["AAPL"] == bars[-30:]
+    assert recent["MSFT"] == []
