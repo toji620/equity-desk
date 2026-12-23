@@ -14,8 +14,8 @@ Type `AAPL GP 3M` to see three months of closing prices with a marker on each da
 | Filing markers, filing list and annual income statement | Done |
 | Saved watchlist, keyboard use, phone layout | Done |
 | Demo mode with invented data | Done |
-| Live prices from Massive | Written and tested on synthetic replies. **Not yet tried with a real key.** |
-| Live SEC filings through OpenBB | Written and tested on synthetic replies. **Not yet tried on real filings.** |
+| Live prices from Massive | Working. Loaded for all five companies on 23 December 2026. |
+| Live SEC filings through OpenBB | Working. Loaded for all five companies on 23 December 2026. Most income statement figures were also matched to the SEC's own data service, which leaves out breakdowns. The comparison by hand is still to do. |
 | v1.0.0 release | Waiting for the two rows above |
 
 ## Quick start
