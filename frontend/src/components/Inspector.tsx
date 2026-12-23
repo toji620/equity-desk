@@ -1,30 +1,33 @@
 import { X } from "lucide-react";
 import { useEffect, useMemo, useRef } from "react";
-import { FORM_NAMES, type Filing, type SupportedSymbol } from "../api/client";
+import { FORM_NAMES, type Filing, type SupportedSymbol, type View } from "../api/client";
 import { useBars, useFilings, useIncome } from "../api/queries";
-import { aroundDate } from "../lib/aroundDate";
+import { aroundDate, moveAcross } from "../lib/aroundDate";
 import {
+  describeFiling,
   direction,
   formatPercent,
   formatPrice,
-  formatReported,
   formatUnit,
 } from "../lib/format";
+import { KEY_LINES } from "../lib/keyLines";
 import { priceChange } from "../lib/priceChange";
 import type { EventFocus } from "../lib/useEventFocus";
 import type { Bar } from "../api/client";
 import { DocumentLink } from "./DocumentLink";
+import { Figure } from "./Figure";
 import { IconButton } from "./IconButton";
 import { Sparkline } from "./Sparkline";
 
 interface Props {
   symbol: SupportedSymbol;
+  view: View;
   open: boolean;
   focus: EventFocus;
 }
 
 /** Reads what the main view has loaded. It asks for nothing until told to. */
-export function Inspector({ symbol, open, focus }: Props) {
+export function Inspector({ symbol, view, open, focus }: Props) {
   const bars = useBars(symbol, false).data;
   const filings = useFilings(symbol, false);
   const panel = useRef<HTMLElement>(null);
@@ -65,9 +68,12 @@ export function Inspector({ symbol, open, focus }: Props) {
             </p>
           )}
         </section>
-        <AnnualFigures key={symbol} symbol={symbol} />
+        {/* The filings view already has the full list. */}
+        {view !== "filings" && (
         <section className="recent">
-          <h3>Filings</h3>
+          <h3>
+            Filings {bars && <small>Close before to after</small>}
+          </h3>
           {filings.data ? (
             <ul onPointerLeave={() => focus.hover(null)}>
               {filings.data.filings.map((filing) => (
@@ -81,8 +87,10 @@ export function Inspector({ symbol, open, focus }: Props) {
                     onBlur={() => focus.hover(null)}
                     onClick={() => focus.toggle(filing.filing_date)}
                   >
-                    <b>{filing.form}</b> <span>{FORM_NAMES[filing.form]}</span>{" "}
-                    <time>{filing.filing_date}</time>
+                    <b>{filing.form}</b>{" "}
+                    <span className="visually-hidden">{FORM_NAMES[filing.form]} </span>
+                    <time>{filing.filing_date}</time>{" "}
+                    <Move bars={bars?.bars ?? []} date={filing.filing_date} />
                   </button>
                 </li>
               ))}
@@ -97,8 +105,23 @@ export function Inspector({ symbol, open, focus }: Props) {
             </button>
           )}
         </section>
+        )}
+        {view !== "financials" && <AnnualFigures key={symbol} symbol={symbol} />}
       </div>
     </aside>
+  );
+}
+
+function Move({ bars, date }: { bars: Bar[]; date: string }) {
+  const move = moveAcross(bars, date);
+  if (!move) return <span className="quiet">-</span>;
+  return (
+    <span
+      data-direction={direction(move.percent)}
+      title={`${move.before!.date} to ${move.after!.date}`}
+    >
+      {formatPercent(move.percent)}
+    </span>
   );
 }
 
@@ -120,7 +143,7 @@ function EventDetails(props: {
           <IconButton icon={X} label="Unpin" hint="Esc" onClick={onUnpin} />
         ) : (
           <span className="tag">
-            {state === "latest" ? "Latest" : "Preview, click to pin"}
+            {state === "latest" ? "Latest" : "Click to pin"}
           </span>
         )}
       </header>
@@ -128,14 +151,8 @@ function EventDetails(props: {
         {filings.map((filing) => (
           <li key={filing.filing_id}>
             <b>{filing.form}</b>
-            <span>
-              {FORM_NAMES[filing.form]}
-              {/* For an 8-K this is the day of the event, not the end of a period. */}
-              {filing.report_date &&
-                ` ${filing.form === "8-K" ? "dated" : "to"} ${filing.report_date}`}
-              <br />
-              <DocumentLink filing={filing} />
-            </span>
+            <span>{describeFiling(filing)}</span>
+            <DocumentLink filing={filing} />
           </li>
         ))}
       </ul>
@@ -197,8 +214,6 @@ function Row(props: { name: string; bar: Bar | null; from?: Bar | null; note?: s
   );
 }
 
-const KEY_LINES = [/revenue|sales/i, /^net income/i, /diluted.*(per share)|^diluted$/i];
-
 /** The filing's own labels and figures. A line that is not found is left out. */
 function AnnualFigures({ symbol }: { symbol: SupportedSymbol }) {
   const income = useIncome(symbol, false);
@@ -212,7 +227,7 @@ function AnnualFigures({ symbol }: { symbol: SupportedSymbol }) {
   const period = statement?.periods[0];
 
   return (
-    <section className="annual">
+    <section className="annual" data-loaded={statement != null}>
       <h3>
         Annual figures{period && <time> Year to {period.end}</time>}
       </h3>
@@ -221,25 +236,27 @@ function AnnualFigures({ symbol }: { symbol: SupportedSymbol }) {
           {rows.map((row) => (
             <div key={row.label}>
               <dt>
-                {row.label} <small>{formatUnit(row.unit!)}</small>
+                {row.label}{" "}
+                {!/per share/i.test(row.label) && <small>{formatUnit(row.unit!)}</small>}
               </dt>
-              <dd>{formatReported(row.values[0]!)}</dd>
+              <dd>
+                <Figure value={row.values[0]!} unit={row.unit} />
+              </dd>
             </div>
           ))}
         </dl>
       ) : (
         <>
-          <p className="aside">
-            {income.error || income.data
-              ? "Not available. Open Financials for the reason."
-              : "From the latest 10-K."}
-          </p>
+          {(income.error || income.data) && (
+            <p className="aside">Not available. Open Financials for the reason.</p>
+          )}
           <button
             type="button"
             disabled={income.isFetching}
+            aria-label="Load annual figures"
             onClick={() => void income.refetch()}
           >
-            {income.isFetching ? "Loading" : "Load annual figures"}
+            {income.isFetching ? "Loading" : "Load"}
           </button>
         </>
       )}

@@ -1,13 +1,11 @@
 import {
-  AreaSeries,
+  BaselineSeries,
   createChart,
-  createSeriesMarkers,
   LineStyle,
   TickMarkType,
   type IChartApi,
   type IPriceLine,
   type ISeriesApi,
-  type ISeriesMarkersPluginApi,
   type LogicalRange,
   type MouseEventParams,
   type Time,
@@ -24,6 +22,7 @@ import {
 } from "react";
 import type { Bar } from "../api/client";
 import { direction, formatDay, formatPercent, formatPrice } from "../lib/format";
+import { FilingMarks } from "../lib/filingMarks";
 import type { MatchedFilings } from "../lib/matchFilings";
 import { priceChange, type PriceWindow } from "../lib/priceChange";
 import { clamp, glide, prefersStillness } from "../lib/motion";
@@ -58,8 +57,8 @@ interface Props {
 
 interface Parts {
   chart: IChartApi;
-  line: ISeriesApi<"Area">;
-  markers: ISeriesMarkersPluginApi<Time>;
+  line: ISeriesApi<"Baseline">;
+  marks: FilingMarks;
   start: IPriceLine;
 }
 
@@ -101,10 +100,23 @@ export function Chart(props: Props) {
     to: indexOf.get(last.date) ?? 0,
   };
 
+  // Which labels are hidden, as the library remembers them until told to forget.
+  const labels = useRef("");
+
   const reportView = useEffectEvent(() => {
     const chart = parts.current?.chart;
     const range = chart?.timeScale().getVisibleLogicalRange();
     if (!chart || !range || chart.timeScale().width() === 0) return;
+    const long = range.to - range.from > LONG_RANGE;
+    const key = `${long} ${Math.round(range.from)}`;
+    if (labels.current !== key) {
+      labels.current = key;
+      const tickMarkFormatter = (time: Time, type: TickMarkType) => {
+        const x = chart.timeScale().timeToCoordinate(time);
+        return x !== null && x < LABEL_ROOM ? "" : formatTick(time, type, long);
+      };
+      chart.applyOptions({ timeScale: { tickMarkFormatter } });
+    }
     const at = (index: number) => bars[clamp(index, 0, bars.length - 1)]!.date;
     const x: Record<string, number> = {};
     for (const { date } of events) {
@@ -148,25 +160,32 @@ export function Chart(props: Props) {
     const style = getComputedStyle(container.current);
     const token = (name: string) => style.getPropertyValue(name).trim();
     const font = token("--font-mono");
-    const chart = createChart(container.current, {
+    const chart: IChartApi = createChart(container.current, {
       autoSize: true,
       layout: {
         background: { color: token("--ground") },
         textColor: token("--text-2"),
         fontFamily: font,
         fontSize: 11,
-        attributionLogo: true,
+        // The status bar carries the credit and the link.
+        attributionLogo: false,
       },
       grid: {
         vertLines: { visible: false },
         horzLines: { color: token("--line-soft") },
       },
-      rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.14, bottom: 0.08 } },
+      rightPriceScale: {
+        borderVisible: false,
+        entireTextOnly: true,
+        scaleMargins: { top: 0.1, bottom: 0.08 },
+        tickMarkDensity: 5,
+      },
       timeScale: {
-        borderColor: token("--line"),
+        borderVisible: false,
+        // Short labels, so a year shows every month.
+        tickMarkMaxCharacterLength: 6,
         fixLeftEdge: true,
         fixRightEdge: true,
-        tickMarkFormatter: formatTick,
       },
       crosshair: {
         vertLine: { color: token("--text-3"), labelBackgroundColor: token("--raised") },
@@ -176,17 +195,20 @@ export function Chart(props: Props) {
       handleScroll: { vertTouchDrag: false },
       localization: { dateFormat: "yyyy-MM-dd" },
     });
-    const accent = token("--accent");
-    const line = chart.addSeries(AreaSeries, {
-      lineColor: accent,
-      topColor: `${accent}2e`,
-      bottomColor: `${accent}00`,
+    const rise = token("--rise");
+    const fall = token("--fall");
+    // Drawn around the first close, so the colour is the gain or the loss.
+    const line = chart.addSeries(BaselineSeries, {
+      topLineColor: rise,
+      topFillColor1: `${rise}38`,
+      topFillColor2: `${rise}0a`,
+      bottomLineColor: fall,
+      bottomFillColor1: `${fall}0a`,
+      bottomFillColor2: `${fall}38`,
       lineWidth: 2,
-      priceLineColor: accent,
       priceLineStyle: LineStyle.Dotted,
       crosshairMarkerRadius: 4,
       crosshairMarkerBorderColor: token("--ground"),
-      crosshairMarkerBackgroundColor: accent,
     });
     const start = line.createPriceLine({
       price: 0,
@@ -196,7 +218,9 @@ export function Chart(props: Props) {
       axisLabelVisible: false,
       title: "",
     });
-    parts.current = { chart, line, markers: createSeriesMarkers(line, []), start };
+    const marks = new FilingMarks(token("--event"), token("--ground"));
+    line.attachPrimitive(marks);
+    parts.current = { chart, line, marks, start };
 
     const resized = () => onResize();
     const scrolled = () => reportView();
@@ -248,6 +272,9 @@ export function Chart(props: Props) {
       );
       loaded.current = bars;
     }
+    parts.current?.line.applyOptions({
+      baseValue: { type: "price", price: first.close },
+    });
     parts.current?.start.applyOptions({ price: first.close });
     moveTo(home, animate);
     reportView();
@@ -255,20 +282,12 @@ export function Chart(props: Props) {
   useEffect(() => onRange(), [bars, props.window]);
 
   useEffect(() => {
-    if (!container.current) return;
-    const amber = getComputedStyle(container.current).getPropertyValue("--event").trim();
-    parts.current?.markers.setMarkers(
-      events.map(({ date }) => ({
-        time: date,
-        id: date,
-        position: "inBar",
-        shape: "circle",
-        color: activeDate && date !== activeDate ? `${amber}66` : amber,
-        size: date === activeDate ? 1.6 : 0.8,
-      })),
+    parts.current?.marks.set(
+      events.map(({ date }) => ({ date, close: bars[indexOf.get(date)!]!.close })),
+      activeDate,
     );
     reportView();
-  }, [events, activeDate]);
+  }, [events, activeDate, bars, indexOf]);
 
   // Pinning a filing outside the visible sessions brings it into view.
   const onPinned = useEffectEvent((date: string) => {
@@ -450,15 +469,21 @@ function Tooltip(props: {
 }
 
 const TOOLTIP_WIDTH = 172;
+/** Sessions, from which the axis names months only. */
+const LONG_RANGE = 130;
+/** Pixels. Closer to the left edge than this, a label would be cut off. */
+const LABEL_ROOM = 14;
 
 const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
 
 /** The library would show a bare "2" where the first session is 2 July. */
-function formatTick(time: Time, type: TickMarkType): string | null {
+function formatTick(time: Time, type: TickMarkType, long: boolean): string | null {
   if (typeof time !== "string") return null;
   const [year = "", month, day] = time.split("-");
   const name = MONTHS[Number(month) - 1] ?? "";
   if (type === TickMarkType.Year) return year;
+  // Over a long range, a stray day between months only breaks the rhythm.
+  if (type !== TickMarkType.Month && long) return "";
   return type === TickMarkType.Month ? name : `${Number(day)} ${name}`;
 }
 

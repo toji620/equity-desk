@@ -1,9 +1,10 @@
 import type { IncomeResponse, SupportedSymbol } from "../api/client";
 import { useIncome } from "../api/queries";
-import { formatPercent, formatReported, formatUnit } from "../lib/format";
+import { formatPercent, formatUnit } from "../lib/format";
+import { isKeyLine } from "../lib/keyLines";
 import { DocumentLink } from "./DocumentLink";
+import { Figure } from "./Figure";
 import { ProblemNotice } from "./ProblemNotice";
-import { Provenance } from "./Provenance";
 import { Skeleton } from "./Skeleton";
 
 export function FinancialsView({ symbol }: { symbol: SupportedSymbol }) {
@@ -37,38 +38,24 @@ export function FinancialsView({ symbol }: { symbol: SupportedSymbol }) {
         </p>
       )}
       {data?.statement && (
-        <Statement
-          status={data.status}
-          failed={error !== null}
-          statement={data.statement} />
+        <Statement statement={data.statement} />
       )}
     </>
   );
 }
 
 interface StatementProps {
-  status: IncomeResponse["status"];
-  failed: boolean;
   statement: NonNullable<IncomeResponse["statement"]>;
 }
 
-function Statement({ status, failed, statement }: StatementProps) {
+function Statement({ statement }: StatementProps) {
   return (
     <>
-      <Provenance
-        status={status}
-        failed={failed}
-        source={statement.source}
-        fetchedAt={statement.fetched_at}
-      >
-        Annual income statement with the filing’s own labels and order.
-      </Provenance>
       <div className="table-scroll">
         <table className="figures">
           <thead>
             <tr>
-              <th scope="col">Line</th>
-              <th scope="col">Unit</th>
+              <th scope="col">USD unless noted</th>
               {statement.periods.map((period) => (
                 <th key={period.end} scope="col">
                   Year to {period.end}
@@ -84,16 +71,29 @@ function Statement({ status, failed, statement }: StatementProps) {
           <tbody>
             {statement.rows.map((row, index) => (
               // Labels can repeat inside one statement, but the order is fixed.
-              <tr key={index} data-heading={row.values.length === 0}>
-                <th scope="row">{row.label}</th>
-                <td>{row.unit && formatUnit(row.unit)}</td>
+              <tr
+                key={index}
+                data-heading={row.values.length === 0}
+                data-key={isKeyLine(row)}
+              >
+                <th scope="row">
+                  {/* A tag from the data file, not printed in the report. */}
+                  {row.label.replace(/ \[Abstract\]$/, "")}{" "}
+                  {row.unit && (
+                    <small className={row.unit === "USD" ? "visually-hidden" : undefined}>
+                      {formatUnit(row.unit)}
+                    </small>
+                  )}
+                </th>
                 {statement.periods.map((period, column) => {
                   const value = row.values[column];
                   return (
                     <td key={period.end}>
-                      {value != null
-                        ? formatReported(value)
-                        : row.values.length > 0 && "Not given"}
+                      {value != null ? (
+                        <Figure value={value} unit={row.unit} />
+                      ) : (
+                        row.values.length > 0 && "Not given"
+                      )}
                     </td>
                   );
                 })}

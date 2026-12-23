@@ -17,8 +17,7 @@ export function WatchView({
     <>
       <h2>Edit watchlist</h2>
       <p className="aside">
-        Choose which symbols appear in the watchlist. Prices are the last ones saved
-        on this computer. Open a symbol to load its prices.
+        Prices are the last ones saved on this computer. Open a symbol to load its own.
       </p>
       {list.error && (
         <ProblemNotice
@@ -40,9 +39,11 @@ export function WatchView({
               <tr>
                 <th scope="col">Symbol</th>
                 <th scope="col">Company</th>
-                <th scope="col">Saved close</th>
+                <th scope="col">Saved close, USD</th>
                 <th scope="col">Session</th>
-                <th scope="col">Watchlist</th>
+                <th scope="col">
+                  <span className="visually-hidden">Watchlist</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -51,19 +52,25 @@ export function WatchView({
                 const isSaved = saved.has(symbol);
                 return (
                   <tr key={symbol}>
-                    <td>
-                      <button type="button" onClick={() => onOpen(symbol)}>
-                        Open {symbol}
+                    <td className="text">
+                      <button
+                        type="button"
+                        className="plain"
+                        aria-label={`Open ${symbol}`}
+                        onClick={() => onOpen(symbol)}
+                      >
+                        {symbol}
                       </button>
                     </td>
                     <td className="text">{NAMES[symbol]}</td>
                     <td>
-                      {price ? `${formatPrice(price.close)} ${price.currency}` : "-"}
+                      {price ? formatPrice(price.close) : "-"}
                     </td>
                     <td>{price?.date ?? "-"}</td>
-                    <td>
+                    <td className="text">
                       <button
                         type="button"
+                        className="plain"
                         aria-label={`${isSaved ? "Remove" : "Add"} ${symbol}`}
                         disabled={change.isPending}
                         onClick={() => change.mutate({ symbol, saved: !isSaved })}

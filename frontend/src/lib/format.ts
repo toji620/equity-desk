@@ -1,3 +1,5 @@
+import { FORM_NAMES, type Filing } from "../api/client";
+
 const plain = new Intl.NumberFormat("en-US", {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
@@ -14,6 +16,10 @@ const signedPercent = new Intl.NumberFormat("en-US", {
   signDisplay: "exceptZero",
 });
 const reported = new Intl.NumberFormat("en-US", { maximumFractionDigits: 6 });
+const perShare = new Intl.NumberFormat("en-US", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 6,
+});
 
 export const formatPrice = (value: number) => plain.format(value);
 
@@ -24,7 +30,8 @@ export const formatChange = (change: { amount: number; percent: number }) =>
   `${signedDollars.format(change.amount)} (${signedPercent.format(change.percent / 100)})`;
 
 /** Figures from a filing are never rounded or scaled. */
-export const formatReported = (value: number) => reported.format(value);
+export const formatReported = (value: number, unit: string | null) =>
+  (unit === "USDPerShares" ? perShare : reported).format(value);
 
 const UNITS: Record<string, string> = {
   USD: "USD",
@@ -49,6 +56,12 @@ const day = new Intl.DateTimeFormat("en-GB", {
 /** "2026-06-30" becomes "Tue 30 Jun 2026". */
 export const formatDay = (date: string) =>
   day.format(new Date(`${date}T00:00:00Z`)).replace(",", "");
+
+const PERIODS = { "10-K": "Year to", "10-Q": "Quarter to", "8-K": "Event on" };
+
+/** What the report covers, or its plain name when the filing gives no date. */
+export const describeFiling = ({ form, report_date }: Filing) =>
+  report_date ? `${PERIODS[form]} ${report_date}` : FORM_NAMES[form];
 
 export type Direction = "up" | "down" | "flat";
 

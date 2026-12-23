@@ -1,17 +1,17 @@
 import { useMemo, useState } from "react";
 import {
   FORMS,
-  FORM_NAMES,
   type Form,
   type SupportedSymbol,
 } from "../api/client";
 import { useBars, useFilings } from "../api/queries";
+import { moveAcross } from "../lib/aroundDate";
+import { describeFiling, direction, formatPercent, formatPrice } from "../lib/format";
 import { monthsBefore, selectWindow } from "../lib/priceChange";
 import type { EventFocus } from "../lib/useEventFocus";
 import { DocumentLink } from "./DocumentLink";
 import { EventChart } from "./EventChart";
 import { ProblemNotice } from "./ProblemNotice";
-import { Provenance } from "./Provenance";
 import { Segmented } from "./Segmented";
 import { Skeleton } from "./Skeleton";
 
@@ -57,14 +57,6 @@ export function FilingsView({ symbol, focus }: Props) {
           {bars && year && (
             <EventChart data={bars} window={year} filings={data} focus={focus} compact />
           )}
-          <Provenance
-            status={data.status}
-            failed={error !== null}
-            source={data.source}
-            fetchedAt={data.fetched_at}
-          >
-            {`Annual, quarterly and current reports filed from ${since} to ${data.searched_to}.`}
-          </Provenance>
           <Segmented label="Form" options={options} value={form} onChange={setForm} />
           {rows.length === 0 ? (
             <p className="empty">
@@ -72,17 +64,21 @@ export function FilingsView({ symbol, focus }: Props) {
             </p>
           ) : (
             <div className="table-scroll">
-              <table>
+              <table className="filings">
                 <thead>
                   <tr>
                     <th scope="col">Filed</th>
-                    <th scope="col">Form</th>
-                    <th scope="col">Period end</th>
+                    <th scope="col">Report</th>
+                    <th scope="col">Close before, USD</th>
+                    <th scope="col">Close after, USD</th>
+                    <th scope="col">Change</th>
                     <th scope="col">Document</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((filing) => (
+                  {rows.map((filing) => {
+                    const move = moveAcross(bars?.bars ?? [], filing.filing_date);
+                    return (
                     <tr
                       key={filing.filing_id}
                       data-active={filing.filing_date === focus.active}
@@ -102,14 +98,23 @@ export function FilingsView({ symbol, focus }: Props) {
                         </button>
                       </td>
                       <td className="text">
-                        <b className="form">{filing.form}</b> {FORM_NAMES[filing.form]}
+                        <b className="form">{filing.form}</b> {describeFiling(filing)}
                       </td>
-                      <td>{filing.report_date ?? "Not given"}</td>
+                      <td title={move?.before?.date}>
+                        {move ? formatPrice(move.before!.close) : "-"}
+                      </td>
+                      <td title={move?.after?.date}>
+                        {move ? formatPrice(move.after!.close) : "-"}
+                      </td>
+                      <td data-direction={direction(move?.percent)}>
+                        {move ? formatPercent(move.percent) : "-"}
+                      </td>
                       <td className="text">
                         <DocumentLink filing={filing} />
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

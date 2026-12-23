@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { aroundDate } from "./aroundDate";
+import { aroundDate, moveAcross } from "./aroundDate";
 
 const bars = [
   { date: "2026-04-30", close: 100 },
@@ -26,4 +26,14 @@ test("a date outside the prices has nothing to show", () => {
   expect(aroundDate(bars, "2026-04-29")).toBeNull();
   expect(aroundDate(bars, "2026-05-05")).toBeNull();
   expect(aroundDate([], "2026-05-01")).toBeNull();
+});
+
+test("a move runs from the close before a filing to the close after", () => {
+  expect(moveAcross(bars, "2026-05-01")?.percent).toBeCloseTo(21);
+  expect(moveAcross(bars, "2026-05-02")?.percent).toBeCloseTo(10);
+});
+
+test("a move needs a close on both sides", () => {
+  expect(moveAcross(bars, "2026-04-30")).toBeNull();
+  expect(moveAcross(bars, "2026-05-04")).toBeNull();
 });

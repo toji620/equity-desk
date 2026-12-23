@@ -1,4 +1,3 @@
-import { ListPlus } from "lucide-react";
 import type { SupportedSymbol } from "../api/client";
 import { useWatchlist } from "../api/queries";
 import { direction, formatPercent, formatPrice } from "../lib/format";
@@ -15,6 +14,8 @@ interface Props {
 
 export function Sidebar({ selected, drawerOpen, onSelect, onEdit }: Props) {
   const { data, error } = useWatchlist();
+  const dates = data?.items.flatMap((item) => item.saved_price?.date ?? []) ?? [];
+  const newest = dates.sort().at(-1);
 
   return (
     <nav
@@ -24,8 +25,18 @@ export function Sidebar({ selected, drawerOpen, onSelect, onEdit }: Props) {
       data-open={drawerOpen}
     >
       <h2>
-        Watchlist <small>Saved close, USD</small>
+        Watchlist
+        <button type="button" className="edit" aria-label="Edit symbols" onClick={onEdit}>
+          Edit
+        </button>
       </h2>
+      {newest && (
+        <p className="columns" aria-hidden="true">
+          <time>{newest}</time>
+          <span>USD</span>
+          <span>Day</span>
+        </p>
+      )}
       {error && !data && <p className="aside">Not available</p>}
       {data?.items.length === 0 && <p className="aside">Empty. Add symbols with Edit.</p>}
       <ul>
@@ -48,21 +59,25 @@ export function Sidebar({ selected, drawerOpen, onSelect, onEdit }: Props) {
               >
                 <span className="ticker">
                   <b>{symbol}</b>
-                  <small>{price ? price.date : "Not loaded"}</small>
+                  {/* The heading gives the date, so only an older one is repeated. */}
+                  {price && price.date !== newest && <small>{price.date}</small>}
                 </span>
-                <Sparkline bars={recent} width={56} height={26} />
-                <span className="quote">
-                  <span>{price ? formatPrice(price.close) : "-"}</span>
-                  {day && <small data-direction={direction(day.amount)}>{move}</small>}
-                </span>
+                <Sparkline bars={recent} width={40} height={20} />
+                {price ? (
+                  <>
+                    <span className="quote">{formatPrice(price.close)}</span>
+                    <span className="quote" data-direction={direction(day?.amount)}>
+                      {move ?? "-"}
+                    </span>
+                  </>
+                ) : (
+                  <span className="quote none">- Not loaded</span>
+                )}
               </button>
             </li>
           );
         })}
       </ul>
-      <button type="button" className="edit" aria-label="Edit symbols" onClick={onEdit}>
-        <ListPlus size={15} aria-hidden="true" /> <span>Edit</span>
-      </button>
     </nav>
   );
 }

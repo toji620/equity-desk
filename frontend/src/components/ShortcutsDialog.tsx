@@ -41,6 +41,9 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () 
             </dl>
           </section>
         ))}
+        <p className="aside">
+          Charts use TradingView Lightweight Charts, copyright TradingView, Inc.
+        </p>
       </div>
     </dialog>
   );

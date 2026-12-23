@@ -11,7 +11,6 @@ import { selectWindow, type PriceWindow } from "../lib/priceChange";
 import type { EventFocus } from "../lib/useEventFocus";
 import { EventChart } from "./EventChart";
 import { ProblemNotice } from "./ProblemNotice";
-import { Provenance } from "./Provenance";
 import { Skeleton } from "./Skeleton";
 
 interface Props {
@@ -57,7 +56,6 @@ export function PriceView({ symbol, range, focus }: Props) {
       {bars.data ? (
         <Prices
           data={bars.data}
-          failed={bars.isError}
           filings={filings.data}
           range={range}
           focus={focus}
@@ -71,13 +69,12 @@ export function PriceView({ symbol, range, focus }: Props) {
 
 interface PricesProps {
   data: BarsResponse;
-  failed: boolean;
   filings: FilingsResponse | undefined;
   range: Range;
   focus: EventFocus;
 }
 
-function Prices({ data, failed, filings, range, focus }: PricesProps) {
+function Prices({ data, filings, range, focus }: PricesProps) {
   const [spot, setSpot] = useState<string | null>(null);
   const shown = useMemo(() => selectWindow(data.bars, range), [data, range]);
 
@@ -99,14 +96,6 @@ function Prices({ data, failed, filings, range, focus }: PricesProps) {
         focus={focus}
         spotDate={spot}
       />
-      <Provenance
-        status={data.status}
-        failed={failed}
-        source={data.source}
-        fetchedAt={data.fetched_at}
-      >
-        {`Daily closes in ${data.currency}, adjusted for splits but not dividends. Latest session ${data.as_of}.`}
-      </Provenance>
     </>
   );
 }
@@ -122,9 +111,9 @@ function RangeStats({
   const high = bars.reduce((best, bar) => (bar.close > best.close ? bar : best));
   const low = bars.reduce((best, bar) => (bar.close < best.close ? bar : best));
   const stats = [
-    { name: "Range start", bar: first },
-    { name: "Highest close", bar: high },
-    { name: "Lowest close", bar: low },
+    { name: "Start", bar: first },
+    { name: "High", bar: high },
+    { name: "Low", bar: low },
   ];
   return (
     <ul className="stats" aria-label="Closes in this range, in USD">

@@ -1,5 +1,3 @@
-import type { CSSProperties } from "react";
-
 interface Props<T extends string> {
   label: string;
   options: readonly { value: T; label: string; count?: number }[];
@@ -8,7 +6,7 @@ interface Props<T extends string> {
   variant?: "tabs" | "box";
 }
 
-/** Equal columns, so the indicator can slide with a transform alone. */
+/** The marker follows the pressed button with CSS anchor positioning. */
 export function Segmented<T extends string>({
   label,
   options,
@@ -16,10 +14,8 @@ export function Segmented<T extends string>({
   onChange,
   variant = "box",
 }: Props<T>) {
-  const index = options.findIndex((option) => option.value === value);
-  const style = { "--n": options.length, "--i": index } as CSSProperties;
   return (
-    <div className={`segmented ${variant}`} role="group" aria-label={label} style={style}>
+    <div className={`segmented ${variant}`} role="group" aria-label={label}>
       {options.map((option) => (
         <button
           key={option.value}

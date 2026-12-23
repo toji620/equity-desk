@@ -1,4 +1,5 @@
 import type { Bar } from "../api/client";
+import { priceChange } from "./priceChange";
 
 export interface AroundDate {
   before: Bar | null;
@@ -26,4 +27,11 @@ export function aroundDate(bars: Bar[], date: string): AroundDate | null {
     latest,
     nearby: bars.slice(Math.max(0, next - EACH_SIDE), next + EACH_SIDE + 1),
   };
+}
+
+/** From the last close before a filing to the first close after its day. */
+export function moveAcross(bars: Bar[], date: string) {
+  const { before, after } = aroundDate(bars, date) ?? {};
+  const change = before && after && priceChange(before, after);
+  return change ? { before, after, percent: change.percent } : null;
 }

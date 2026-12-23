@@ -17,7 +17,7 @@ export function InstrumentHeader(props: { symbol: SupportedSymbol; range: Range 
       {data && shown && (
         <p className="price">
           <strong>
-            {formatPrice(shown.last.close)} {data.currency}
+            {formatPrice(shown.last.close)} <span>{data.currency}</span>
           </strong>
           <span data-direction={direction(shown.change?.amount)}>
             {shown.change ? formatChange(shown.change) : "Change not available"}

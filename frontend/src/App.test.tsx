@@ -116,6 +116,10 @@ function open(url = "/") {
 const command = (text: string) =>
   userEvent.type(screen.getByLabelText("Command"), `${text}{Enter}`);
 
+/** The unit is a smaller element inside the price. */
+const price = (text: string) => (_: string, element: Element | null) =>
+  element?.tagName === "STRONG" && element.textContent === text;
+
 const pause = () => act(() => new Promise((done) => setTimeout(done, 20)));
 
 const address = () => window.location.pathname + window.location.search;
@@ -123,7 +127,7 @@ const address = () => window.location.pathname + window.location.search;
 test("a command and the matching clicks open the same view", async () => {
   open();
   await command(" msft gp ");
-  await screen.findByText("440.00 USD");
+  await screen.findByText(price("440.00 USD"));
   const typed = address();
   expect(typed).toBe("/s/MSFT/price?range=1y");
 
@@ -157,7 +161,7 @@ test("prices show their source, date, unit and that they are invented", async ()
 
 test("a bad command keeps the screen and lists the choices", async () => {
   open("/s/MSFT/price?range=3m");
-  await screen.findByText("440.00 USD");
+  await screen.findByText(price("440.00 USD"));
   await command("TSLA GP");
   expect(screen.getByText(/AAPL, MSFT, NVDA, AMD, GOOGL/)).toBeTruthy();
   expect(screen.getByRole("heading", { name: "MSFT" })).toBeTruthy();
@@ -178,21 +182,21 @@ test("a late AAPL answer never appears under MSFT", async () => {
     new Promise((resolve) => (finishAapl = resolve));
   open();
   await userEvent.click(await screen.findByRole("button", { name: /^MSFT/ }));
-  await screen.findByText("440.00 USD");
+  await screen.findByText(price("440.00 USD"));
   finishAapl(Response.json(barsBody("AAPL", 210)));
   await pause();
-  expect(screen.getByText("440.00 USD")).toBeTruthy();
-  expect(screen.queryByText("210.00 USD")).toBeNull();
+  expect(screen.getByText(price("440.00 USD"))).toBeTruthy();
+  expect(screen.queryByText(price("210.00 USD"))).toBeNull();
 
   // It was saved for AAPL, so going back needs no new request.
   await userEvent.click(screen.getByRole("button", { name: /^AAPL/ }));
-  await screen.findByText("210.00 USD");
+  await screen.findByText(price("210.00 USD"));
   expect(requests.filter((path) => path === "/AAPL/bars")).toHaveLength(1);
 });
 
 test("opening the app loads one company, not the whole watchlist", async () => {
   open();
-  await screen.findByText("210.00 USD");
+  await screen.findByText(price("210.00 USD"));
   expect(requests.filter((path) => path.endsWith("/bars"))).toEqual([
     "/AAPL/bars",
   ]);
@@ -225,7 +229,7 @@ test("a filings outage leaves prices usable", async () => {
     502,
   );
   open();
-  expect(await screen.findByText("210.00 USD")).toBeTruthy();
+  expect(await screen.findByText(price("210.00 USD"))).toBeTruthy();
   expect(await screen.findByText(/SEC request failed/)).toBeTruthy();
 });
 
@@ -242,7 +246,7 @@ test("old prices are labelled with their date and the reason", async () => {
     "Showing saved prices to 2026-06-30. Down.",
   );
   expect(screen.getByText("Out of date.")).toBeTruthy();
-  expect(screen.getByText("210.00 USD")).toBeTruthy();
+  expect(screen.getByText(price("210.00 USD"))).toBeTruthy();
 });
 
 test("a used-up quota counts down before a retry is allowed", async () => {
@@ -260,7 +264,7 @@ test("a used-up quota counts down before a retry is allowed", async () => {
   replies["/AAPL/bars"] = json(barsBody("AAPL", 210));
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
   await user.click(screen.getByRole("button", { name: "Retry" }));
-  expect(await screen.findByText("210.00 USD")).toBeTruthy();
+  expect(await screen.findByText(price("210.00 USD"))).toBeTruthy();
 });
 
 test("a failed request is not repeated when the window regains focus", async () => {
@@ -274,11 +278,11 @@ test("a failed request is not repeated when the window regains focus", async () 
 
 test("the local API is still used when the laptop is offline", async () => {
   open();
-  await screen.findByText("210.00 USD");
+  await screen.findByText(price("210.00 USD"));
   window.dispatchEvent(new Event("offline"));
   try {
     await command("MSFT");
-    expect(await screen.findByText("440.00 USD")).toBeTruthy();
+    expect(await screen.findByText(price("440.00 USD"))).toBeTruthy();
   } finally {
     window.dispatchEvent(new Event("online"));
   }
@@ -329,7 +333,7 @@ test("asking again for the open company refreshes data that has aged", async () 
   vi.useFakeTimers({ shouldAdvanceTime: true });
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
   open();
-  await screen.findByText("210.00 USD");
+  await screen.findByText(price("210.00 USD"));
   const count = () => requests.filter((path) => path === "/AAPL/bars").length;
   await user.type(screen.getByLabelText("Command"), "AAPL{Enter}");
   expect(count()).toBe(1);
@@ -338,7 +342,7 @@ test("asking again for the open company refreshes data that has aged", async () 
   expect(count()).toBe(1);
   replies["/AAPL/bars"] = json(barsBody("AAPL", 220));
   await user.type(screen.getByLabelText("Command"), "AAPL{Enter}");
-  expect(await screen.findByText("220.00 USD")).toBeTruthy();
+  expect(await screen.findByText(price("220.00 USD"))).toBeTruthy();
 });
 
 test("live prices stop saying up to date when a refresh fails", async () => {
@@ -367,7 +371,7 @@ test("the status bar recovers when the API comes back", async () => {
 
 test("a slow older read does not bring a removed symbol back", async () => {
   open("/s/AAPL/price");
-  await screen.findByText("210.00 USD");
+  await screen.findByText(price("210.00 USD"));
   await command("WATCH");
   await screen.findByRole("button", { name: "Remove AMD" });
   let finishRead: (response: Response) => void = () => {};
@@ -377,7 +381,7 @@ test("a slow older read does not bring a removed symbol back", async () => {
   });
   // Loading a company reads the watchlist again.
   await command("MSFT");
-  await screen.findByText("440.00 USD");
+  await screen.findByText(price("440.00 USD"));
   await command("WATCH");
   await userEvent.click(await screen.findByRole("button", { name: "Remove AMD" }));
   await screen.findByRole("button", { name: "Add AMD" });
@@ -388,7 +392,7 @@ test("a slow older read does not bring a removed symbol back", async () => {
 
 test("the palette suggests as you type, and Enter runs the marked one", async () => {
   open();
-  await screen.findByText("210.00 USD");
+  await screen.findByText(price("210.00 USD"));
   await userEvent.keyboard("{Control>}k{/Control}");
   const input = screen.getByLabelText("Command");
   expect(document.activeElement).toBe(input);
@@ -451,7 +455,7 @@ test("the inspector asks for annual figures only when told to", async () => {
     problem: null,
   });
   open();
-  await screen.findByText("210.00 USD");
+  await screen.findByText(price("210.00 USD"));
   expect(requests).not.toContain("/AAPL/income");
   await userEvent.click(screen.getByRole("button", { name: "Load annual figures" }));
   expect(await screen.findByText("500")).toBeTruthy();
@@ -461,7 +465,7 @@ test("the inspector asks for annual figures only when told to", async () => {
 
 test("single keys change the view but not while typing", async () => {
   open();
-  await screen.findByText("210.00 USD");
+  await screen.findByText(price("210.00 USD"));
   await userEvent.keyboard("2");
   expect(address()).toBe("/s/AAPL/price?range=3m");
   await userEvent.keyboard("j");
@@ -489,4 +493,27 @@ test("the watchlist shows saved closes and the last session's change", async () 
       name: "NVDA, saved close 150.00 USD on 2026-06-30, -25.00% on the session before",
     }),
   ).toBeTruthy();
+});
+
+test("reported figures stay exact, with their unit", async () => {
+  replies["/AAPL/income"] = json({
+    symbol: "AAPL",
+    status: "demo",
+    filing: filing("k", "10-K", "2026-02-05", null),
+    statement: {
+      source: "demo",
+      fetched_at: stamp.fetched_at,
+      periods: [{ start: "2025-01-01", end: "2025-12-31" }],
+      rows: [
+        { label: "Net sales", unit: "USD", values: [1_234_000_000] },
+        { label: "Diluted", unit: "USDPerShares", values: [4.9] },
+        { label: "Basic", unit: "USDPerShares", values: [4.935] },
+      ],
+    },
+    problem: null,
+  });
+  open("/s/AAPL/financials");
+  expect(await screen.findByRole("row", { name: "Net sales USD 1,234,000,000" })).toBeTruthy();
+  expect(screen.getByRole("row", { name: "Diluted USD per share 4.90" })).toBeTruthy();
+  expect(screen.getByRole("row", { name: "Basic USD per share 4.935" })).toBeTruthy();
 });

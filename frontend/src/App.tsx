@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Keyboard, PanelLeft, PanelRight } from "lucide-react";
+import { PanelLeft, PanelRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { RANGES, SYMBOLS, type Range, type View } from "./api/client";
 import { useWatchlist } from "./api/queries";
@@ -145,12 +145,6 @@ export function App() {
             disabled={watch}
             onClick={() => setInspector(!inspector)}
           />
-          <IconButton
-            icon={Keyboard}
-            label="Keyboard shortcuts"
-            hint="?"
-            onClick={() => setHelpOpen(true)}
-          />
         </div>
       </header>
       <Sidebar
@@ -193,8 +187,10 @@ export function App() {
           </>
         )}
       </main>
-      {!watch && <Inspector symbol={symbol} open={inspector} focus={focus} />}
-      <StatusBar symbol={symbol} onHelp={() => setHelpOpen(true)} />
+      {!watch && (
+        <Inspector symbol={symbol} view={view} open={inspector} focus={focus} />
+      )}
+      <StatusBar symbol={symbol} view={watch ? null : view} onHelp={() => setHelpOpen(true)} />
       <ShortcutsDialog open={helpOpen} onClose={() => setHelpOpen(false)} />
     </div>
   );

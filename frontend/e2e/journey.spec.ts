@@ -152,3 +152,21 @@ test("the chart can be read and pinned from the keyboard", async ({ page }) => {
   await page.keyboard.press("End");
   await expect(page.getByRole("heading", { name: "Filed on 2026-04-30" })).toBeVisible();
 });
+
+test("the time axis has the same labels however a range is reached", async ({ page }) => {
+  // The library caches labels, so a year's would otherwise stay in a shorter range.
+  const axis = async () => {
+    await expect(page.getByRole("button", { name: "2026-04-30 8-K, 10-Q" })).toBeVisible();
+    return page.locator(".chart tr:last-child canvas").first().evaluate((canvas) =>
+      (canvas as HTMLCanvasElement).toDataURL(),
+    );
+  };
+  await page.goto("/s/AAPL/price?range=3m");
+  await page.waitForTimeout(500);
+  const direct = await axis();
+  await page.goto("/s/AAPL/price?range=1y");
+  await page.waitForTimeout(500);
+  expect(await axis()).not.toBe(direct);
+  await page.getByRole("button", { name: "3M" }).click();
+  await expect.poll(axis).toBe(direct);
+});

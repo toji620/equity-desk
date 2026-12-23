@@ -22,7 +22,7 @@ const LABELS: Record<Status, string> = {
   stale: "Out of date.",
 };
 
-export const sourceName = (source: string) => SOURCES[source] ?? source;
+const sourceName = (source: string) => SOURCES[source] ?? source;
 
 export function Provenance({ status, failed, source, fetchedAt, children }: Props) {
   const shown = failed && status === "fresh" ? "stale" : status;

@@ -123,7 +123,6 @@ export function CommandBar({ symbol, onCommand }: Props) {
           />
         </div>
         <kbd>{"\u2318"}K</kbd>
-        <kbd>/</kbd>
       </form>
       {/* Pressing the mouse here must not take focus from the field. */}
       <div className="palette" onMouseDown={(event) => event.preventDefault()}>
