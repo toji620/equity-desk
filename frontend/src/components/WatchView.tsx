@@ -1,7 +1,8 @@
-import { SYMBOLS, type SupportedSymbol } from "../api/client";
+import { NAMES, SYMBOLS, type SupportedSymbol } from "../api/client";
 import { useWatchlist, useWatchlistChange } from "../api/queries";
 import { formatPrice } from "../lib/format";
 import { ProblemNotice } from "./ProblemNotice";
+import { Skeleton } from "./Skeleton";
 
 export function WatchView({
   onOpen,
@@ -14,7 +15,8 @@ export function WatchView({
 
   return (
     <>
-      <p>
+      <h2>Edit watchlist</h2>
+      <p className="aside">
         Choose which symbols appear in the watchlist. Prices are the last ones saved
         on this computer. Open a symbol to load its prices.
       </p>
@@ -30,13 +32,14 @@ export function WatchView({
       {change.error && (
         <p role="alert">The change was not saved. {change.error.message}</p>
       )}
-      {list.isPending && <p role="status">Loading watchlist</p>}
+      {list.isPending && <Skeleton kind="table" label="Loading watchlist" />}
       {list.data && (
         <div className="table-scroll">
-          <table>
+          <table className="editor">
             <thead>
               <tr>
                 <th scope="col">Symbol</th>
+                <th scope="col">Company</th>
                 <th scope="col">Saved close</th>
                 <th scope="col">Session</th>
                 <th scope="col">Watchlist</th>
@@ -53,6 +56,7 @@ export function WatchView({
                         Open {symbol}
                       </button>
                     </td>
+                    <td className="text">{NAMES[symbol]}</td>
                     <td>
                       {price ? `${formatPrice(price.close)} ${price.currency}` : "-"}
                     </td>

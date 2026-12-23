@@ -1,9 +1,10 @@
 import type { IncomeResponse, SupportedSymbol } from "../api/client";
 import { useIncome } from "../api/queries";
-import { formatReported, formatUnit } from "../lib/format";
+import { formatPercent, formatReported, formatUnit } from "../lib/format";
 import { DocumentLink } from "./DocumentLink";
 import { ProblemNotice } from "./ProblemNotice";
 import { Provenance } from "./Provenance";
+import { Skeleton } from "./Skeleton";
 
 export function FinancialsView({ symbol }: { symbol: SupportedSymbol }) {
   const { data, error, isFetching, refetch, errorUpdatedAt, dataUpdatedAt } =
@@ -27,10 +28,10 @@ export function FinancialsView({ symbol }: { symbol: SupportedSymbol }) {
         />
       )}
       {!data && !problem && (
-        <p role="status">Loading {symbol} income statement</p>
+        <Skeleton kind="table" label={`Loading ${symbol} income statement`} />
       )}
       {data && (
-        <p>
+        <p className="aside">
           From the {data.filing.form} filed on {data.filing.filing_date}.{" "}
           <DocumentLink filing={data.filing} />
         </p>
@@ -73,12 +74,17 @@ function Statement({ status, failed, statement }: StatementProps) {
                   Year to {period.end}
                 </th>
               ))}
+              {statement.periods.length > 1 && (
+                <th scope="col" title="Worked out here from the two latest years">
+                  Change on year
+                </th>
+              )}
             </tr>
           </thead>
           <tbody>
             {statement.rows.map((row, index) => (
               // Labels can repeat inside one statement, but the order is fixed.
-              <tr key={index}>
+              <tr key={index} data-heading={row.values.length === 0}>
                 <th scope="row">{row.label}</th>
                 <td>{row.unit && formatUnit(row.unit)}</td>
                 {statement.periods.map((period, column) => {
@@ -91,6 +97,7 @@ function Statement({ status, failed, statement }: StatementProps) {
                     </td>
                   );
                 })}
+                {statement.periods.length > 1 && <td>{yearChange(row.values)}</td>}
               </tr>
             ))}
           </tbody>
@@ -98,4 +105,10 @@ function Statement({ status, failed, statement }: StatementProps) {
       </div>
     </>
   );
+}
+
+/** Only between two positive figures, where a percentage has a clear meaning. */
+function yearChange([latest, before]: (number | null)[]): string {
+  if (latest == null || before == null || latest <= 0 || before <= 0) return "";
+  return formatPercent((latest / before - 1) * 100);
 }

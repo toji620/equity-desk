@@ -15,7 +15,7 @@ export interface Screen {
   range: Range;
 }
 
-export const VIEWS: readonly View[] = ["price", "filings", "financials"];
+const VIEWS: readonly View[] = ["price", "filings", "financials"];
 
 const START: Screen = {
   watch: false,

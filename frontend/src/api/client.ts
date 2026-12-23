@@ -3,6 +3,14 @@
 export const SYMBOLS = ["AAPL", "MSFT", "NVDA", "AMD", "GOOGL"] as const;
 export type SupportedSymbol = (typeof SYMBOLS)[number];
 
+export const NAMES: Record<SupportedSymbol, string> = {
+  AAPL: "Apple Inc.",
+  MSFT: "Microsoft Corporation",
+  NVDA: "NVIDIA Corporation",
+  AMD: "Advanced Micro Devices, Inc.",
+  GOOGL: "Alphabet Inc. Class A",
+};
+
 export const RANGES = ["1M", "3M", "1Y"] as const;
 export type Range = (typeof RANGES)[number];
 
@@ -13,6 +21,15 @@ export interface Problem {
   message: string;
   retry_after: number | null;
 }
+
+export const FORMS = ["10-K", "10-Q", "8-K"] as const;
+export type Form = (typeof FORMS)[number];
+
+export const FORM_NAMES: Record<Form, string> = {
+  "10-K": "Annual report",
+  "10-Q": "Quarterly report",
+  "8-K": "Current report",
+};
 
 interface Sourced {
   symbol: SupportedSymbol;
@@ -38,7 +55,7 @@ export interface BarsResponse extends Sourced {
 
 export interface Filing {
   filing_id: string;
-  form: "10-K" | "10-Q" | "8-K";
+  form: Form;
   filing_date: string;
   report_date: string | null;
   url: string | null;
@@ -72,6 +89,8 @@ export interface WatchlistResponse {
       currency: "USD";
       source: string;
     } | null;
+    /** Up to 30 saved sessions, oldest first. */
+    recent: Bar[];
   }[];
 }
 

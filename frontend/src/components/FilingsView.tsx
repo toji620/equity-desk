@@ -1,23 +1,42 @@
-import type { SupportedSymbol } from "../api/client";
-import { useFilings } from "../api/queries";
-import { monthsBefore } from "../lib/priceChange";
+import { useMemo, useState } from "react";
+import {
+  FORMS,
+  FORM_NAMES,
+  type Form,
+  type SupportedSymbol,
+} from "../api/client";
+import { useBars, useFilings } from "../api/queries";
+import { monthsBefore, selectWindow } from "../lib/priceChange";
+import type { EventFocus } from "../lib/useEventFocus";
 import { DocumentLink } from "./DocumentLink";
+import { EventChart } from "./EventChart";
 import { ProblemNotice } from "./ProblemNotice";
 import { Provenance } from "./Provenance";
+import { Segmented } from "./Segmented";
+import { Skeleton } from "./Skeleton";
 
-const NAMES = {
-  "10-K": "Annual report",
-  "10-Q": "Quarterly report",
-  "8-K": "Current report",
-};
+interface Props {
+  symbol: SupportedSymbol;
+  focus: EventFocus;
+}
 
-export function FilingsView({ symbol }: { symbol: SupportedSymbol }) {
+export function FilingsView({ symbol, focus }: Props) {
+  const [form, setForm] = useState<Form | "All">("All");
   const { data, error, isFetching, refetch, errorUpdatedAt, dataUpdatedAt } =
     useFilings(symbol);
+  // A chart above the table, but only from prices that are already loaded.
+  const bars = useBars(symbol, false).data;
+  const year = useMemo(() => bars && selectWindow(bars.bars, "1Y"), [bars]);
   const problem = error ?? data?.problem;
   // The API sends more than a year so that the chart can mark all of its days.
   const since = data ? monthsBefore(data.searched_to, 12) : "";
   const lastYear = data?.filings.filter((f) => f.filing_date >= since) ?? [];
+  const rows = lastYear.filter((f) => form === "All" || f.form === form);
+  const options = (["All", ...FORMS] as const).map((value) => ({
+    value,
+    label: value,
+    count: lastYear.filter((f) => value === "All" || f.form === value).length,
+  }));
 
   return (
     <>
@@ -30,9 +49,14 @@ export function FilingsView({ symbol }: { symbol: SupportedSymbol }) {
           busy={isFetching}
         />
       )}
-      {!data && !problem && <p role="status">Loading {symbol} filings</p>}
+      {!data && !problem && (
+        <Skeleton kind="table" label={`Loading ${symbol} filings`} />
+      )}
       {data && (
         <>
+          {bars && year && (
+            <EventChart data={bars} window={year} filings={data} focus={focus} compact />
+          )}
           <Provenance
             status={data.status}
             failed={error !== null}
@@ -41,8 +65,11 @@ export function FilingsView({ symbol }: { symbol: SupportedSymbol }) {
           >
             {`Annual, quarterly and current reports filed from ${since} to ${data.searched_to}.`}
           </Provenance>
-          {lastYear.length === 0 ? (
-            <p>No reports were filed in this period.</p>
+          <Segmented label="Form" options={options} value={form} onChange={setForm} />
+          {rows.length === 0 ? (
+            <p className="empty">
+              No {form === "All" ? "" : `${form} `}reports were filed in this period.
+            </p>
           ) : (
             <div className="table-scroll">
               <table>
@@ -55,14 +82,30 @@ export function FilingsView({ symbol }: { symbol: SupportedSymbol }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {lastYear.map((filing) => (
-                    <tr key={filing.filing_id}>
-                      <td>{filing.filing_date}</td>
+                  {rows.map((filing) => (
+                    <tr
+                      key={filing.filing_id}
+                      data-active={filing.filing_date === focus.active}
+                      onPointerMove={() => focus.hover(filing.filing_date)}
+                      onPointerLeave={() => focus.hover(null)}
+                    >
                       <td>
-                        {filing.form} {NAMES[filing.form]}
+                        <button
+                          type="button"
+                          className="event-date"
+                          aria-pressed={filing.filing_date === focus.pinned}
+                          onFocus={() => focus.hover(filing.filing_date)}
+                          onBlur={() => focus.hover(null)}
+                          onClick={() => focus.toggle(filing.filing_date)}
+                        >
+                          {filing.filing_date}
+                        </button>
+                      </td>
+                      <td className="text">
+                        <b className="form">{filing.form}</b> {FORM_NAMES[filing.form]}
                       </td>
                       <td>{filing.report_date ?? "Not given"}</td>
-                      <td>
+                      <td className="text">
                         <DocumentLink filing={filing} />
                       </td>
                     </tr>

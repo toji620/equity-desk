@@ -1,46 +1,33 @@
 import { useMemo, useState } from "react";
-import {
-  RANGES,
-  type BarsResponse,
-  type FilingsResponse,
-  type Range,
-  type SupportedSymbol,
+import type {
+  BarsResponse,
+  FilingsResponse,
+  Range,
+  SupportedSymbol,
 } from "../api/client";
 import { useBars, useFilings } from "../api/queries";
-import { formatChange, formatPrice } from "../lib/format";
-import { matchFilings } from "../lib/matchFilings";
-import { selectWindow } from "../lib/priceChange";
-import { Chart } from "./Chart";
-import { DocumentLink } from "./DocumentLink";
+import { formatPrice } from "../lib/format";
+import { selectWindow, type PriceWindow } from "../lib/priceChange";
+import type { EventFocus } from "../lib/useEventFocus";
+import { EventChart } from "./EventChart";
 import { ProblemNotice } from "./ProblemNotice";
 import { Provenance } from "./Provenance";
+import { Skeleton } from "./Skeleton";
 
 interface Props {
   symbol: SupportedSymbol;
   range: Range;
-  onRange: (range: Range) => void;
+  focus: EventFocus;
 }
 
-export function PriceView({ symbol, range, onRange }: Props) {
+export function PriceView({ symbol, range, focus }: Props) {
   const bars = useBars(symbol);
   const filings = useFilings(symbol);
   const barsProblem = bars.error ?? bars.data?.problem;
   const filingsProblem = filings.error ?? filings.data?.problem;
 
   return (
-    <>
-      <div className="ranges" role="group" aria-label="Range">
-        {RANGES.map((option) => (
-          <button
-            key={option}
-            type="button"
-            aria-pressed={option === range}
-            onClick={() => onRange(option)}
-          >
-            {option}
-          </button>
-        ))}
-      </div>
+    <div className="price-view">
       {barsProblem && (
         <ProblemNotice
           lead={
@@ -53,14 +40,6 @@ export function PriceView({ symbol, range, onRange }: Props) {
           onRetry={() => void bars.refetch()}
           busy={bars.isFetching}
         />
-      )}
-      {bars.data ? (
-        <Prices
-          data={bars.data}
-          failed={bars.isError}
-          filings={filings.data} range={range} />
-      ) : (
-        !barsProblem && <p role="status">Loading {symbol} prices</p>
       )}
       {filingsProblem && (
         <ProblemNotice
@@ -75,7 +54,18 @@ export function PriceView({ symbol, range, onRange }: Props) {
           busy={filings.isFetching}
         />
       )}
-    </>
+      {bars.data ? (
+        <Prices
+          data={bars.data}
+          failed={bars.isError}
+          filings={filings.data}
+          range={range}
+          focus={focus}
+        />
+      ) : (
+        !barsProblem && <Skeleton kind="chart" label={`Loading ${symbol} prices`} />
+      )}
+    </div>
   );
 }
 
@@ -84,48 +74,30 @@ interface PricesProps {
   failed: boolean;
   filings: FilingsResponse | undefined;
   range: Range;
+  focus: EventFocus;
 }
 
-function Prices({ data, failed, filings, range }: PricesProps) {
-  const [selected, setSelected] = useState<string | null>(null);
+function Prices({ data, failed, filings, range, focus }: PricesProps) {
+  const [spot, setSpot] = useState<string | null>(null);
   const shown = useMemo(() => selectWindow(data.bars, range), [data, range]);
-  const matched = useMemo(
-    () =>
-      matchFilings(
-        filings?.filings ?? [],
-        shown?.bars.map((bar) => bar.date) ?? [],
-      ).matched,
-    [filings, shown],
-  );
-  const markerDates = useMemo(() => matched.map((m) => m.date), [matched]);
 
   if (!shown) return <p role="status">There are no prices for {data.symbol}.</p>;
-
-  const onDate = matched.find((match) => match.date === selected);
-  const { first, last, change, complete } = shown;
+  const { complete } = shown;
 
   return (
     <>
-      <p className="headline">
-        <span className="last-close">
-          {formatPrice(last.close)} {data.currency}
-        </span>{" "}
-        <span>
-          {change ? formatChange(change) : "Change not available"} from {first.date}{" "}
-          to {last.date}
-        </span>
-      </p>
+      <RangeStats window={shown} onSpot={setSpot} />
       {!complete && (
-        <p>
+        <p className="aside">
           The data starts on {data.bars[0]?.date}, so this covers less than {range}.
         </p>
       )}
-      <Chart
-        label={`${data.symbol} closing prices from ${first.date} to ${last.date}`}
-        bars={shown.bars}
-        markerDates={markerDates}
-        selectedDate={selected}
-        onSelectDate={setSelected}
+      <EventChart
+        data={data}
+        window={shown}
+        filings={filings}
+        focus={focus}
+        spotDate={spot}
       />
       <Provenance
         status={data.status}
@@ -135,39 +107,40 @@ function Prices({ data, failed, filings, range }: PricesProps) {
       >
         {`Daily closes in ${data.currency}, adjusted for splits but not dividends. Latest session ${data.as_of}.`}
       </Provenance>
-      {matched.length > 0 && (
-        <div className="marker-dates" role="group" aria-label="Filing dates on chart">
-          <span aria-hidden="true">Filings</span>
-          {matched.map(({ date, filings: sameDay }) => (
-            <button
-              key={date}
-              type="button"
-              aria-pressed={date === selected}
-              onClick={() => setSelected(date === selected ? null : date)}
-            >
-              {date} {sameDay.map((filing) => filing.form).join(", ")}
-            </button>
-          ))}
-        </div>
-      )}
-      {onDate && (
-        <section className="filing-details" aria-live="polite">
-          <h3>Filed on {onDate.date}</h3>
-          <ul>
-            {onDate.filings.map((filing) => (
-              <li key={filing.filing_id}>
-                <strong>{filing.form}</strong> <DocumentLink filing={filing} />
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      <small className="attribution">
-        TradingView Lightweight Charts™ Copyright (c) 2025 TradingView, Inc.{" "}
-        <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">
-          tradingview.com
-        </a>
-      </small>
     </>
+  );
+}
+
+/** Each figure points at its own session on the chart. */
+function RangeStats({
+  window: { bars, first },
+  onSpot,
+}: {
+  window: PriceWindow;
+  onSpot: (date: string | null) => void;
+}) {
+  const high = bars.reduce((best, bar) => (bar.close > best.close ? bar : best));
+  const low = bars.reduce((best, bar) => (bar.close < best.close ? bar : best));
+  const stats = [
+    { name: "Range start", bar: first },
+    { name: "Highest close", bar: high },
+    { name: "Lowest close", bar: low },
+  ];
+  return (
+    <ul className="stats" aria-label="Closes in this range, in USD">
+      {stats.map(({ name, bar }) => (
+        <li key={name}>
+          <button
+            type="button"
+            onPointerEnter={() => onSpot(bar.date)}
+            onPointerLeave={() => onSpot(null)}
+            onFocus={() => onSpot(bar.date)}
+            onBlur={() => onSpot(null)}
+          >
+            <span>{name}</span> <b>{formatPrice(bar.close)}</b> <time>{bar.date}</time>
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }

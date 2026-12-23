@@ -2,6 +2,11 @@ import type { Bar, Range } from "../api/client";
 
 const MONTHS: Record<Range, number> = { "1M": 1, "3M": 3, "1Y": 12 };
 
+export interface Change {
+  amount: number;
+  percent: number;
+}
+
 export interface PriceWindow {
   bars: Bar[];
   first: Bar;
@@ -11,7 +16,7 @@ export interface PriceWindow {
   /** False when the data starts too late to cover the whole range. */
   complete: boolean;
   /** Null when either end has no usable price. */
-  change: { amount: number; percent: number } | null;
+  change: Change | null;
 }
 
 /** Counts back from the latest close, not from today. */
@@ -31,13 +36,19 @@ export function selectWindow(all: Bar[], range: Range): PriceWindow | null {
     boundary,
     // An earlier or equal session proves nothing is missing at the start.
     complete: all.some((bar) => bar.date <= boundary),
-    change:
-      bars.length > 1 && isPrice(first.close) && isPrice(last.close)
-        ? {
-            amount: last.close - first.close,
-            percent: (last.close / first.close - 1) * 100,
-          }
-        : null,
+    change: bars.length > 1 ? priceChange(first, last) : null,
+  };
+}
+
+/** The only place a change is worked out. Null when either price is unusable. */
+export function priceChange(
+  from: Bar | null | undefined,
+  to: Bar | null | undefined,
+): Change | null {
+  if (!from || !to || !isPrice(from.close) || !isPrice(to.close)) return null;
+  return {
+    amount: to.close - from.close,
+    percent: (to.close / from.close - 1) * 100,
   };
 }
 

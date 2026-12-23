@@ -50,7 +50,7 @@ test("clicking a gold marker opens its filings", async ({ page }) => {
   const chart = page.getByRole("img", { name: /AAPL closing prices/ });
   await expect(chart.locator("canvas").first()).toBeVisible();
   await page.goto("/s/AAPL/price?range=3m");
-  await expect(page.getByText("2026-04-30 8-K, 10-Q")).toBeVisible();
+  await expect(page.getByRole("button", { name: "2026-04-30 8-K, 10-Q" })).toBeVisible();
   // The gold dot itself, since a click anywhere on its day would also work.
   await expect
     .poll(() =>
@@ -60,7 +60,7 @@ test("clicking a gold marker opens its filings", async ({ page }) => {
           if (!width || !height) return false;
           const { data } = canvas.getContext("2d")!.getImageData(0, 0, width, height);
           for (let i = 0; i < data.length; i += 4) {
-            if (data[i] === 240 && data[i + 1] === 193 && data[i + 2] === 75) return true;
+            if (data[i] === 255 && data[i + 1] === 196 && data[i + 2] === 107) return true;
           }
           return false;
         }),
@@ -109,4 +109,46 @@ test("at phone width the watchlist is a drawer", async ({ page }) => {
     () => document.documentElement.scrollWidth - window.innerWidth,
   );
   expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test("pointing at a filing marks the chart and fills the inspector", async ({ page }) => {
+  await page.goto("/s/AAPL/price?range=1y");
+  const lane = page.getByRole("button", { name: "2026-02-05 10-K" });
+  await lane.hover();
+  await expect(page.getByRole("heading", { name: "Filed on 2026-02-05" })).toBeVisible();
+  const line = page.locator(".event-line");
+  await expect(line).toBeVisible();
+  // The line, the lane and the session share one position.
+  const centre = async (target: typeof lane) => {
+    const box = (await target.boundingBox())!;
+    return box.x + box.width / 2;
+  };
+  await expect
+    .poll(async () => Math.abs((await centre(line)) - (await centre(lane))))
+    .toBeLessThan(1.5);
+
+  // Pinning in a short range brings an older filing into view.
+  await page.getByRole("button", { name: "1M" }).click();
+  await expect(line).toBeHidden();
+  await page.getByRole("button", { name: /10-K Annual report 2026-02-05/ }).click();
+  await expect(line).toBeVisible();
+  await page.getByRole("button", { name: "Reset view" }).click();
+  await expect(page.getByRole("button", { name: "Reset view" })).toBeHidden();
+});
+
+test("the chart can be read and pinned from the keyboard", async ({ page }) => {
+  await page.goto("/s/AAPL/price?range=3m");
+  await expect(page.getByRole("button", { name: "2026-04-30 8-K, 10-Q" })).toBeVisible();
+  await page.getByRole("group", { name: /^Price chart/ }).focus();
+  await page.keyboard.press("Home");
+  const tooltip = page.locator(".tooltip");
+  await expect(tooltip).toContainText("Mon 30 Mar 2026");
+  for (let press = 0; press < 40; press++) {
+    if ((await tooltip.textContent())?.includes("filed")) break;
+    await page.keyboard.press("ArrowRight");
+  }
+  await expect(tooltip).toContainText("Thu 30 Apr 2026");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("End");
+  await expect(page.getByRole("heading", { name: "Filed on 2026-04-30" })).toBeVisible();
 });

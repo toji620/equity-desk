@@ -11,9 +11,12 @@ import {
 
 // The symbol is part of every key, so each company has its own saved result and
 // a late answer cannot appear under another name.
+//
+// Pass enabled = false to read what is already loaded without asking for it.
 
-export function useBars(symbol: SupportedSymbol) {
+export function useBars(symbol: SupportedSymbol, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: ["bars", symbol],
     queryFn: async ({ client }) => {
       const bars = await request<BarsResponse>(`/${symbol}/bars`);
@@ -24,15 +27,17 @@ export function useBars(symbol: SupportedSymbol) {
   });
 }
 
-export function useFilings(symbol: SupportedSymbol) {
+export function useFilings(symbol: SupportedSymbol, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: ["filings", symbol],
     queryFn: () => request<FilingsResponse>(`/${symbol}/filings`),
   });
 }
 
-export function useIncome(symbol: SupportedSymbol) {
+export function useIncome(symbol: SupportedSymbol, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: ["income", symbol],
     queryFn: () => request<IncomeResponse>(`/${symbol}/income`),
   });

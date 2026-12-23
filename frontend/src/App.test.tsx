@@ -65,6 +65,7 @@ const watchlistBody = {
   items: ["AAPL", "MSFT", "NVDA", "AMD", "GOOGL"].map((symbol) => ({
     symbol,
     saved_price: null,
+    recent: [],
   })),
 };
 
@@ -74,6 +75,7 @@ const json =
     Response.json(body, { status });
 
 beforeEach(() => {
+  localStorage.clear();
   window.history.replaceState(null, "", "/");
   requests = [];
   replies = {
@@ -135,15 +137,11 @@ test("a command and the matching clicks open the same view", async () => {
 test("a range changes the figures without another price request", async () => {
   open();
   await command("AAPL GP 3M");
-  expect(
-    await screen.findByText(
-      "+$10.00 (+5.00%) from 2026-03-30 to 2026-06-30",
-    ),
-  ).toBeTruthy();
+  expect(await screen.findByText("+$10.00 (+5.00%)")).toBeTruthy();
+  expect(screen.getByText("2026-03-30 to 2026-06-30")).toBeTruthy();
   await userEvent.click(screen.getByRole("button", { name: "1Y" }));
-  expect(
-    screen.getByText("+$105.00 (+100.00%) from 2025-06-30 to 2026-06-30"),
-  ).toBeTruthy();
+  expect(screen.getByText("+$105.00 (+100.00%)")).toBeTruthy();
+  expect(screen.getByText("2025-06-30 to 2026-06-30")).toBeTruthy();
   expect(requests.filter((path) => path.endsWith("/bars"))).toEqual([
     "/AAPL/bars",
   ]);
@@ -298,7 +296,7 @@ test("unmatched figures are replaced by a link to the report", async () => {
   await command("AAPL FA");
   expect(await screen.findByText(/The figures are not shown/)).toBeTruthy();
   expect(screen.getByRole("link", { name: /Open 10-K/ })).toBeTruthy();
-  expect(screen.queryByRole("table")).toBeNull();
+  expect(within(screen.getByRole("main")).queryByRole("table")).toBeNull();
 });
 
 test("removing a symbol updates the sidebar", async () => {
@@ -386,4 +384,109 @@ test("a slow older read does not bring a removed symbol back", async () => {
   finishRead(Response.json(watchlistBody));
   await pause();
   expect(screen.getByRole("button", { name: "Add AMD" })).toBeTruthy();
+});
+
+test("the palette suggests as you type, and Enter runs the marked one", async () => {
+  open();
+  await screen.findByText("210.00 USD");
+  await userEvent.keyboard("{Control>}k{/Control}");
+  const input = screen.getByLabelText("Command");
+  expect(document.activeElement).toBe(input);
+  await userEvent.keyboard("ms");
+  const [first, second] = screen.getAllByRole("option");
+  expect(first!.textContent).toContain("MSFT GP 1Y");
+  expect(first!.getAttribute("aria-selected")).toBe("true");
+  await userEvent.keyboard("{ArrowDown}");
+  expect(input.getAttribute("aria-activedescendant")).toBe(second!.id);
+  await userEvent.keyboard("{Enter}");
+  expect(address()).toBe("/s/MSFT/price?range=3m");
+  expect(document.activeElement).not.toBe(input);
+
+  await userEvent.keyboard("/");
+  expect(screen.getAllByRole("option")[0]!.textContent).toContain("MSFT GP 3M");
+});
+
+test("Tab completes the marked command without running it", async () => {
+  open();
+  await userEvent.type(screen.getByLabelText("Command"), "ms");
+  await userEvent.keyboard("{Tab}");
+  expect(screen.getByLabelText<HTMLInputElement>("Command").value).toBe("MSFT GP 1Y");
+  expect(address()).toBe("/");
+});
+
+test("pointing at a filing previews it, and a click pins it", async () => {
+  open();
+  const inspector = screen.getByRole("complementary");
+  const lane = await screen.findByRole("button", { name: "2026-04-30 8-K, 10-Q" });
+  expect(await within(inspector).findByText("Filed on 2026-06-13")).toBeTruthy();
+
+  await userEvent.hover(lane);
+  expect(within(inspector).getByText("Filed on 2026-04-30")).toBeTruthy();
+  // The session before, 200, to the filing day, 205.
+  expect(within(inspector).getAllByText("+2.50%")).toBeTruthy();
+  await userEvent.unhover(lane);
+  expect(within(inspector).getByText("Filed on 2026-06-13")).toBeTruthy();
+
+  await userEvent.click(lane);
+  await userEvent.unhover(lane);
+  expect(within(inspector).getByText("Filed on 2026-04-30")).toBeTruthy();
+  await userEvent.click(await screen.findByRole("button", { name: /^MSFT/ }));
+  expect(await within(inspector).findByText("Filed on 2026-06-13")).toBeTruthy();
+});
+
+test("the inspector asks for annual figures only when told to", async () => {
+  replies["/AAPL/income"] = json({
+    symbol: "AAPL",
+    status: "demo",
+    filing: filing("k", "10-K", "2026-02-05", null),
+    statement: {
+      source: "demo",
+      fetched_at: stamp.fetched_at,
+      periods: [{ start: "2025-01-01", end: "2025-12-31" }],
+      rows: [
+        { label: "Net sales", unit: "USD", values: [500] },
+        { label: "Net income", unit: "USD", values: [null] },
+      ],
+    },
+    problem: null,
+  });
+  open();
+  await screen.findByText("210.00 USD");
+  expect(requests).not.toContain("/AAPL/income");
+  await userEvent.click(screen.getByRole("button", { name: "Load annual figures" }));
+  expect(await screen.findByText("500")).toBeTruthy();
+  // A figure the filing does not give is left out, not shown as zero.
+  expect(screen.queryByText("Net income")).toBeNull();
+});
+
+test("single keys change the view but not while typing", async () => {
+  open();
+  await screen.findByText("210.00 USD");
+  await userEvent.keyboard("2");
+  expect(address()).toBe("/s/AAPL/price?range=3m");
+  await userEvent.keyboard("j");
+  expect(address()).toBe("/s/MSFT/price?range=3m");
+  await userEvent.type(screen.getByLabelText("Command"), "f");
+  expect(address()).toBe("/s/MSFT/price?range=3m");
+});
+
+test("the watchlist shows saved closes and the last session's change", async () => {
+  replies["/watchlist"] = json({
+    items: [
+      {
+        symbol: "NVDA",
+        saved_price: { date: "2026-06-30", close: 150, currency: "USD", source: "demo" },
+        recent: [
+          { date: "2026-06-29", close: 200 },
+          { date: "2026-06-30", close: 150 },
+        ],
+      },
+    ],
+  });
+  open();
+  expect(
+    await screen.findByRole("button", {
+      name: "NVDA, saved close 150.00 USD on 2026-06-30, -25.00% on the session before",
+    }),
+  ).toBeTruthy();
 });
