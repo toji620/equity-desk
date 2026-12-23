@@ -6,7 +6,9 @@ functions that need it so that demo mode runs without it.
 
 import asyncio
 import datetime as dt
+import math
 import os
+from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
@@ -37,6 +39,9 @@ FORMS = ("10-K", "10-Q", "8-K")
 HISTORY = dt.timedelta(days=550)
 
 type Fetch = Callable[[dict[str, Any]], list[Any]]
+
+# The heading of a statement of comprehensive income.
+COMPREHENSIVE_INCOME = "us-gaap_StatementOfIncomeAndComprehensiveIncomeAbstract"
 
 
 class SecFilingsProvider:
@@ -151,7 +156,7 @@ class SecFilingsProvider:
         # The same parsed filing, from OpenBB's memory. This attribute is
         # private, so a test checks that it still exists.
         facts = FinancialStatements.from_url(query["url"])._instance
-        restore_periods(rows, facts)
+        match_facts(rows, facts)
         return rows
 
     def _identify(self) -> None:
@@ -172,30 +177,92 @@ def _filing(row: Any) -> Filing:
     )
 
 
-def restore_periods(rows: list[Any], facts: dict[str, Any]) -> None:
-    """Give figures the period the filing states where OpenBB lost it.
+def match_facts(rows: list[Any], facts: dict[str, Any]) -> None:
+    """Check each annual figure against the facts stated in the same filing.
 
-    OpenBB counts calendar months touched, so it sees 29 September 2024 to
-    27 September 2025 as 13 months, not 12, and drops the link to the filing.
-    That affects every company whose year is 52 or 53 weeks. A period is used
-    only if exactly one annual fact has the same tag, end date and size.
+    This repairs three OpenBB errors:
+
+    - It counts calendar months touched, so it sees 29 September 2024 to
+      27 September 2025 as 13 months, not 12, and drops the link to the filing.
+      That affects every company whose year is 52 or 53 weeks.
+    - It can multiply per share figures by the scale of the statement, so 18.00
+      in a statement in millions arrives as 18,000,000.
+    - It guesses tags from values, so that scaled 1.00 can be taken for an
+      unrelated 1,000,000 shares.
+
+    A repair needs the facts to agree on one answer. A figure that matches no
+    fact loses its context, so the statement is refused.
     """
+    lines: dict[Any, list[Any]] = {}
     for row in rows:
-        if row.value is None or row.context_ref or not row.period_ending:
+        if row.value is not None:
+            lines.setdefault(row.order, []).append(row)
+    for line in lines.values():
+        _restore_odd_tag(line, facts)
+
+    for row in rows:
+        if row.value is None or not row.period_ending:
             continue
-        end = str(row.period_ending).split(" -- ")[0]
-        matches = {
+        if row.context_ref and not _is_annual(_period(row)):
+            continue  # Only annual figures are shown.
+        annual = _annual_facts(facts, row.tag, row)
+        if "PerShare" in (row.unit or ""):
+            row.value = _unscaled(row.value, annual)
+        starts = {
             fact["start"]: fact["context_ref"]
-            for fact in facts.get(row.tag, {}).get("context", [])
-            if fact.get("end") == end
-            and fact.get("start")
-            and fact.get("context_ref")
-            and not fact.get("dimensions")
-            and _is_annual((_date(fact["start"]), _date(end)))
-            and _same_size(fact.get("value"), row.value)
+            for fact in annual
+            if _same_size(fact.get("value"), row.value)
         }
-        if len(matches) == 1:
-            [(row.period_beginning, row.context_ref)] = matches.items()
+        if row.context_ref and row.period_beginning in starts:
+            continue
+        row.context_ref = None
+        if len(starts) == 1:
+            [(row.period_beginning, row.context_ref)] = starts.items()
+
+
+def _annual_facts(facts: dict[str, Any], tag: str, row: Any) -> list[dict[str, Any]]:
+    """What the filing states under a tag for the year this figure is about."""
+    end = str(row.period_ending).split(" -- ")[0]
+    return [
+        fact
+        for fact in facts.get(tag, {}).get("context", [])
+        if fact.get("end") == end
+        and fact.get("start")
+        and fact.get("context_ref")
+        and _is_annual((_date(fact["start"]), _date(end)))
+    ]
+
+
+def _restore_odd_tag(line: list[Any], facts: dict[str, Any]) -> None:
+    """Give a figure the per share tag that most of its line has.
+
+    Only if the filing states this very figure, before scaling, under that tag.
+    """
+    [(tag, count)] = Counter(row.tag for row in line).most_common(1)
+    unit = next(row.unit for row in line if row.tag == tag)
+    if count * 2 <= len(line) or "PerShare" not in (unit or ""):
+        return
+    for row in line:
+        if row.tag == tag or not row.period_ending:
+            continue
+        annual = _annual_facts(facts, tag, row)
+        if _unscaled(row.value, annual) != row.value:
+            row.tag, row.unit, row.context_ref = tag, unit, None
+
+
+def _unscaled(shown: float, annual: list[dict[str, Any]]) -> float:
+    """The stated per share figure, if the one shown is it times a scale."""
+    whole = [fact.get("value") for fact in annual if not fact.get("dimensions")]
+    try:
+        stated = {abs(float(value)) for value in whole if value is not None}
+    except ValueError:
+        return shown
+    if len(stated) != 1:
+        return shown
+    [size] = stated
+    if any(math.isclose(abs(shown), size * scale) for scale in (1e3, 1e6, 1e9)):
+        return math.copysign(size, shown)
+    return shown
 
 
 def _same_size(fact: Any, shown: Any) -> bool:
@@ -208,6 +275,7 @@ def _same_size(fact: Any, shown: Any) -> bool:
 
 def _statement(rows: list[Any]) -> tuple[list[Period], list[IncomeRow]]:
     """Turn one row per figure into one row per line, with a column per year."""
+    rows = _without_comprehensive_income(rows)
     figures = [row for row in rows if row.value is not None]
     for row in figures:
         # Without a context OpenBB estimates the period, so do not trust it.
@@ -247,6 +315,20 @@ def _statement(rows: list[Any]) -> tuple[list[Period], list[IncomeRow]]:
             raise ValueError("one line has conflicting figures")
         line.values[column] = row.value
     return [Period(start=start, end=end) for start, end in annual], list(lines.values())
+
+
+def _without_comprehensive_income(rows: list[Any]) -> list[Any]:
+    """Drop the separate statement that OpenBB can append to this one.
+
+    A company may also file both as one statement under the same heading. Then
+    the heading comes first, with no figures before it, and nothing is dropped.
+    """
+    for index, row in enumerate(rows):
+        if row.tag == COMPREHENSIVE_INCOME and any(
+            earlier.value is not None for earlier in rows[:index]
+        ):
+            return rows[:index]
+    return rows
 
 
 def _period(row: Any) -> tuple[dt.date, dt.date]:

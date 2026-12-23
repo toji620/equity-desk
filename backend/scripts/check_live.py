@@ -47,7 +47,7 @@ def main() -> int:
             assert income.problem is not None
             raise income.problem
         print(f"  Year to {income.statement.periods[0].end}. Compare these rows:")
-        for row in [r for r in income.statement.rows if r.values][:5]:
+        for row in [r for r in income.statement.rows if r.values]:
             print(f"  {row.label}: {row.values[0]} {row.unit}")
     except ProviderError as error:
         failed = True

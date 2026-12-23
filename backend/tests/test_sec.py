@@ -9,7 +9,11 @@ import pytest
 
 from equity_desk.models import Filing, IncomeStatement, Symbol, is_sec_url
 from equity_desk.providers.base import ProviderError
-from equity_desk.providers.sec import SecFilingsProvider, restore_periods
+from equity_desk.providers.sec import (
+    COMPREHENSIVE_INCOME,
+    SecFilingsProvider,
+    match_facts,
+)
 from tests.conftest import Clock
 
 URL = "https://www.sec.gov/Archives/edgar/data/1/000000000026000001/synthetic.htm"
@@ -257,19 +261,23 @@ def lost_period() -> SimpleNamespace:
         ([fact("2024-09-22")], "2024-09-22"),  # 53 weeks
         ([fact("2024-09-29", "-500")], "2024-09-29"),
         ([fact("2024-09-29"), fact("2025-06-29")], "2024-09-29"),
-        ([fact("2024-09-29"), fact("2024-09-28")], None),  # two candidates
+        ([fact("2024-09-29"), fact("2024-09-28")], None),  # they disagree
         ([fact("2024-09-29", "501")], None),
         ([fact("2025-06-29")], None),  # a quarter
         ([fact("2024-09-29", end="2025-09-26")], None),
-        ([fact("2024-09-29", dimensions={"segment": "x"})], None),
+        ([fact("2024-09-29", dimensions={"segment": "x"})], "2024-09-29"),
+        (
+            [fact("2024-09-29"), fact("2024-09-29", dimensions={"segment": "x"})],
+            "2024-09-29",
+        ),
         ([], None),
     ],
 )
-def test_a_lost_period_comes_only_from_one_matching_fact(
+def test_a_lost_period_comes_only_from_facts_that_agree(
     facts: list[dict[str, Any]], start: str | None
 ) -> None:
     row = lost_period()
-    restore_periods([row], {"t": {"context": facts}})
+    match_facts([row], {"t": {"context": facts}})
     assert (row.period_beginning if row.context_ref else None) == start
 
 
@@ -314,3 +322,84 @@ def test_an_empty_openbb_answer_keeps_the_filings_already_found(
     monkeypatch.setattr(filings.SecCompanyFilingsFetcher, "fetch_data", reply)
     provider = SecFilingsProvider("Synthetic test", tmp_path, clock)
     assert len(provider.get_filings(Symbol.AAPL).filings) == 1
+
+
+@pytest.mark.parametrize(
+    ("shown", "stated", "expected"),
+    [
+        (18_000_000.0, ["18.00", "18"], 18.0),
+        (-2_630.0, ["-2.63"], -2.63),
+        (4.9, ["4.90"], 4.9),
+        (18_000_000.0, ["18.00", "17.00"], None),  # the filing disagrees
+        (18_000_001.0, ["18.00"], None),
+        (18.5, ["18.00"], None),
+    ],
+)
+@pytest.mark.parametrize("context_ref", ["c-1", None])
+def test_per_share_figures_must_match_the_filing(
+    context_ref: str | None, shown: float, stated: list[str], expected: float | None
+) -> None:
+    row = figure(
+        1,
+        "Basic",
+        2025,
+        shown,
+        tag="t",
+        unit="USDPerShares",
+        context_ref=context_ref,
+        period_beginning="2024-09-29",
+        period_ending="2025-09-27 -- 12 Months Ended",
+    )
+    facts = [fact("2024-09-29", value) for value in stated]
+    match_facts([row], {"t": {"context": facts}})
+    assert (row.value if row.context_ref else None) == expected
+
+
+def test_only_per_share_figures_are_rescaled() -> None:
+    row = lost_period()
+    row.context_ref, row.period_beginning = "c-1", "2024-09-29"
+    match_facts([row], {"t": {"context": [fact("2024-09-29", "0.0005")]}})
+    assert row.context_ref is None
+    assert row.value == 500
+
+
+def test_an_appended_comprehensive_income_statement_is_dropped(
+    clock: Clock, tmp_path: Path
+) -> None:
+    heading = figure(2, "Heading", 2025, None, unit=None, tag=COMPREHENSIVE_INCOME)
+    untraceable = figure(3, "Net change", 2025, 7, tag=None, context_ref=None)
+    rows = [figure(1, "Net sales", 2025, 500), heading, untraceable]
+    assert [r.label for r in income(clock, tmp_path, rows).rows] == ["Net sales"]
+
+    combined = [heading, figure(3, "Net sales", 2025, 500)]
+    lines = income(clock, tmp_path, combined).rows
+    assert [line.label for line in lines] == ["Heading", "Net sales"]
+
+
+@pytest.mark.parametrize(("stated", "repaired"), [("1.00", True), ("1.10", False)])
+def test_a_per_share_figure_taken_for_a_share_count(
+    clock: Clock, tmp_path: Path, stated: str, repaired: bool
+) -> None:
+    per_share = {"tag": "eps", "unit": "USDPerShares"}
+    rows = [
+        figure(1, "Diluted", 2025, 2.61, **per_share),
+        figure(1, "Diluted", 2024, 1_000_000.0, tag="other", unit="shares"),
+        figure(1, "Diluted", 2023, 0.53, **per_share),
+    ]
+
+    def year(number: int, value: str) -> dict[str, Any]:
+        return fact(
+            f"{number}-01-01", value, end=f"{number}-12-31", context_ref=f"c-{number}"
+        )
+
+    eps = [year(2025, "2.61"), year(2024, stated), year(2023, "0.53")]
+    match_facts(
+        rows,
+        {"eps": {"context": eps}, "other": {"context": [year(2024, "1000000")]}},
+    )
+    if repaired:
+        [line] = income(clock, tmp_path, rows).rows
+        assert (line.values, line.unit) == ([2.61, 1.0, 0.53], "USDPerShares")
+    else:
+        with pytest.raises(ProviderError):
+            income(clock, tmp_path, rows)
